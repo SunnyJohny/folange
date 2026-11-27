@@ -1,11 +1,6 @@
-// netlify/functions/paystack-webhook.js
+
+// netlify/functions/folange-paystack-webhook.js
 const crypto = require("crypto");
-
-// CHAREX-only Firestore records. Never fall back to another app's collections.
-const CHAREX_ROOT_PATH = "charex/main";
-const CHAREX_ASSIGNMENTS_COLLECTION = CHAREX_ROOT_PATH + "/paystackDvaAssignments";
-const CHAREX_TRANSACTIONS_COLLECTION = CHAREX_ROOT_PATH + "/paystack_transactions";
-
 const admin = require("firebase-admin");
 // ============================================================
 // FIREBASE ADMIN
@@ -19,13 +14,21 @@ const getFirebaseAdmin = () => {
     firebaseApp = admin.app();
     return admin;
   }
-  const projectId = String(process.env.FIREBASE_PROJECT_ID || "").trim();
-  const clientEmail = String(process.env.FIREBASE_CLIENT_EMAIL || "").trim();
-  const privateKey = String(process.env.FIREBASE_PRIVATE_KEY || "")
+  const projectId = String(
+    process.env.FIREBASE_PROJECT_ID || ""
+  ).trim();
+  const clientEmail = String(
+    process.env.FIREBASE_CLIENT_EMAIL || ""
+  ).trim();
+  const privateKey = String(
+    process.env.FIREBASE_PRIVATE_KEY || ""
+  )
     .replace(/\\n/g, "\n")
     .trim();
   if (!projectId || !clientEmail || !privateKey) {
-    throw new Error("Firebase Admin environment variables are incomplete.");
+    throw new Error(
+      "Firebase Admin environment variables are incomplete."
+    );
   }
   firebaseApp = admin.initializeApp({
     credential: admin.credential.cert({
@@ -44,31 +47,46 @@ const response = (statusCode, body = "") => ({
   headers: {
     "Content-Type": "application/json",
   },
-  body: typeof body === "string" ? body : JSON.stringify(body),
+  body:
+    typeof body === "string"
+      ? body
+      : JSON.stringify(body),
 });
 // ============================================================
 // STRING HELPERS
 // ============================================================
-const cleanString = (value) => String(value ?? "").trim();
-const normalizeEmail = (value) => cleanString(value).toLowerCase();
+const cleanString = (value) =>
+  String(value ?? "").trim();
+const normalizeEmail = (value) =>
+  cleanString(value).toLowerCase();
 // ============================================================
 // VERIFY PAYSTACK SIGNATURE
 // ============================================================
-const verifyPaystackSignature = (rawBody, signature, secretKey) => {
+const verifyPaystackSignature = (
+  rawBody,
+  signature,
+  secretKey
+) => {
   if (!rawBody || !signature || !secretKey) {
     return false;
   }
-  const hash = crypto.createHmac("sha512", secretKey).update(rawBody).digest("hex");
+  const hash = crypto
+    .createHmac("sha512", secretKey)
+    .update(rawBody)
+    .digest("hex");
   if (hash.length !== signature.length) {
     return false;
   }
   try {
     return crypto.timingSafeEqual(
       Buffer.from(hash, "utf8"),
-      Buffer.from(signature, "utf8"),
+      Buffer.from(signature, "utf8")
     );
   } catch (error) {
-    console.error("Paystack signature comparison error:", error);
+    console.error(
+      "Paystack signature comparison error:",
+      error
+    );
     return false;
   }
 };
@@ -77,7 +95,11 @@ const verifyPaystackSignature = (rawBody, signature, secretKey) => {
 // ============================================================
 const normalizePaymentMode = (value) => {
   const mode = cleanString(value).toLowerCase();
-  if (mode === "order" || mode === "shipment" || mode === "balance") {
+  if (
+    mode === "order" ||
+    mode === "shipment" ||
+    mode === "balance"
+  ) {
     return mode;
   }
   return "";
@@ -100,7 +122,9 @@ const buildDvaOrderUpdate = ({
 }) => {
   const mode = normalizePaymentMode(paymentMode);
   if (!mode) {
-    throw new Error(`Unsupported payment mode: ${paymentMode}`);
+    throw new Error(
+      `Unsupported payment mode: ${paymentMode}`
+    );
   }
   let prefix = "payment";
   if (mode === "shipment") {
@@ -110,15 +134,25 @@ const buildDvaOrderUpdate = ({
     prefix = "balancePayment.payment";
   }
   const bank = dedicatedAccount?.bank || {};
-  const accountNumber = cleanString(dedicatedAccount?.account_number);
-  const accountName = cleanString(dedicatedAccount?.account_name);
+  const accountNumber = cleanString(
+    dedicatedAccount?.account_number
+  );
+  const accountName = cleanString(
+    dedicatedAccount?.account_name
+  );
   const bankName = cleanString(bank?.name);
   const bankSlug = cleanString(bank?.slug);
-  const customerCode = cleanString(customer?.customer_code);
+  const customerCode = cleanString(
+    customer?.customer_code
+  );
   const customerId =
-    customer?.id !== undefined && customer?.id !== null ? customer.id : null;
+    customer?.id !== undefined &&
+    customer?.id !== null
+      ? customer.id
+      : null;
   const dvaId =
-    dedicatedAccount?.id !== undefined && dedicatedAccount?.id !== null
+    dedicatedAccount?.id !== undefined &&
+    dedicatedAccount?.id !== null
       ? dedicatedAccount.id
       : null;
   const update = {
@@ -131,7 +165,9 @@ const buildDvaOrderUpdate = ({
     [`${prefix}.paymentReference`]: paymentReference,
     [`${prefix}.amount`]: Number(obligationTotal || expectedAmount),
     [`${prefix}.expectedAmount`]: Number(obligationTotal || expectedAmount),
-    [`${prefix}.currency`]: cleanString(dedicatedAccount?.currency || "NGN"),
+    [`${prefix}.currency`]: cleanString(
+      dedicatedAccount?.currency || "NGN"
+    ),
     [`${prefix}.paystackCustomerCode`]: customerCode,
     [`${prefix}.paystackCustomerId`]: customerId,
     [`${prefix}.paystackDvaId`]: dvaId,
@@ -141,8 +177,10 @@ const buildDvaOrderUpdate = ({
     [`${prefix}.bankSlug`]: bankSlug,
     [`${prefix}.assigned`]: dedicatedAccount?.assigned === true,
     [`${prefix}.active`]: dedicatedAccount?.active === true,
-    [`${prefix}.assignedAt`]: admin.firestore.FieldValue.serverTimestamp(),
-    [`${prefix}.updatedAt`]: admin.firestore.FieldValue.serverTimestamp(),
+    [`${prefix}.assignedAt`]:
+      admin.firestore.FieldValue.serverTimestamp(),
+    [`${prefix}.updatedAt`]:
+      admin.firestore.FieldValue.serverTimestamp(),
     // Keep the nested Paystack state synchronized with the
     // top-level payment state created by paystack-create-dva.
     [`${prefix}.paystack.assignmentKey`]: assignmentKey,
@@ -153,16 +191,24 @@ const buildDvaOrderUpdate = ({
     [`${prefix}.paystack.accountName`]: accountName,
     [`${prefix}.paystack.bankName`]: bankName,
     [`${prefix}.paystack.bankSlug`]: bankSlug,
-    [`${prefix}.paystack.currency`]: cleanString(dedicatedAccount?.currency || "NGN"),
+    [`${prefix}.paystack.currency`]: cleanString(
+      dedicatedAccount?.currency || "NGN"
+    ),
     [`${prefix}.paystack.customerCode`]: customerCode || null,
     [`${prefix}.paystack.customerId`]: customerId,
     [`${prefix}.paystack.dedicatedAccountId`]: dvaId,
-    [`${prefix}.paystack.assigned`]: dedicatedAccount?.assigned === true,
-    [`${prefix}.paystack.active`]: dedicatedAccount?.active === true,
-    [`${prefix}.paystack.assignedAt`]: admin.firestore.FieldValue.serverTimestamp(),
-    [`${prefix}.paystack.lastWebhookEvent`]: "dedicatedaccount.assign.success",
-    [`${prefix}.paystack.updatedAt`]: admin.firestore.FieldValue.serverTimestamp(),
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    [`${prefix}.paystack.assigned`]:
+      dedicatedAccount?.assigned === true,
+    [`${prefix}.paystack.active`]:
+      dedicatedAccount?.active === true,
+    [`${prefix}.paystack.assignedAt`]:
+      admin.firestore.FieldValue.serverTimestamp(),
+    [`${prefix}.paystack.lastWebhookEvent`]:
+      "dedicatedaccount.assign.success",
+    [`${prefix}.paystack.updatedAt`]:
+      admin.firestore.FieldValue.serverTimestamp(),
+    updatedAt:
+      admin.firestore.FieldValue.serverTimestamp(),
   };
   return update;
 };
@@ -170,7 +216,7 @@ const buildDvaOrderUpdate = ({
 // FIND ONE PENDING ASSIGNMENT
 //
 // Paystack's assignment-success event gives us the customer
-// and DVA, but not our CHAREX assignmentKey.
+// and DVA, but not our Folange Beauty Spa assignmentKey.
 //
 // paystack-create-dva stores the email at:
 //
@@ -182,12 +228,20 @@ const buildDvaOrderUpdate = ({
 // SAFETY RULE:
 // We proceed only when exactly ONE pending assignment matches.
 // ============================================================
-const findPendingAssignment = async ({ db, customerEmail }) => {
+const findPendingAssignment = async ({
+  db,
+  customerEmail,
+}) => {
   const email = normalizeEmail(customerEmail);
   if (!email) {
-    throw new Error("Paystack assignment event does not contain a customer email.");
+    throw new Error(
+      "Paystack assignment event does not contain a customer email."
+    );
   }
-  const collectionRef = db.collection(CHAREX_ASSIGNMENTS_COLLECTION);
+  const collectionRef = db
+    .collection("folange")
+    .doc("main")
+    .collection("paystackDvaAssignments");
   // IMPORTANT:
   // The assignment document contains:
   //
@@ -196,7 +250,9 @@ const findPendingAssignment = async ({ db, customerEmail }) => {
   // }
   //
   // so the correct Firestore field path is customer.email.
-  const snapshot = await collectionRef.where("customer.email", "==", email).get();
+  const snapshot = await collectionRef
+    .where("customer.email", "==", email)
+    .get();
   if (snapshot.empty) {
     return {
       status: "not_found",
@@ -207,9 +263,14 @@ const findPendingAssignment = async ({ db, customerEmail }) => {
   snapshot.forEach((doc) => {
     const value = doc.data() || {};
     const state = cleanString(
-      value.status || value.assignmentStatus || value.state,
+      value.status ||
+        value.assignmentStatus ||
+        value.state
     ).toLowerCase();
-    if (state === "assignment_pending" || state === "pending") {
+    if (
+      state === "assignment_pending" ||
+      state === "pending"
+    ) {
       pending.push({
         id: doc.id,
         ref: doc.ref,
@@ -238,35 +299,57 @@ const findPendingAssignment = async ({ db, customerEmail }) => {
 // ============================================================
 // PROCESS DVA ASSIGNMENT SUCCESS
 // ============================================================
-const processDvaAssignmentSuccess = async (data) => {
+const processDvaAssignmentSuccess = async (
+  data
+) => {
   const firebase = getFirebaseAdmin();
   const db = firebase.firestore();
   const customer = data?.customer || {};
-  const dedicatedAccount = data?.dedicated_account || {};
-  const customerEmail = normalizeEmail(customer?.email);
-  const customerCode = cleanString(customer?.customer_code);
-  const accountNumber = cleanString(dedicatedAccount?.account_number);
-  const accountName = cleanString(dedicatedAccount?.account_name);
-  const bankName = cleanString(dedicatedAccount?.bank?.name);
-  const bankSlug = cleanString(dedicatedAccount?.bank?.slug);
+  const dedicatedAccount =
+    data?.dedicated_account || {};
+  const customerEmail = normalizeEmail(
+    customer?.email
+  );
+  const customerCode = cleanString(
+    customer?.customer_code
+  );
+  const accountNumber = cleanString(
+    dedicatedAccount?.account_number
+  );
+  const accountName = cleanString(
+    dedicatedAccount?.account_name
+  );
+  const bankName = cleanString(
+    dedicatedAccount?.bank?.name
+  );
+  const bankSlug = cleanString(
+    dedicatedAccount?.bank?.slug
+  );
   // ==========================================================
   // VALIDATE PAYSTACK EVENT
   // ==========================================================
   if (!customerEmail) {
-    throw new Error("DVA assignment success event is missing customer.email.");
+    throw new Error(
+      "DVA assignment success event is missing customer.email."
+    );
   }
   if (!accountNumber) {
-    throw new Error("DVA assignment success event is missing account_number.");
+    throw new Error(
+      "DVA assignment success event is missing account_number."
+    );
   }
   // ==========================================================
-  // FIND THE CHAREX PENDING ASSIGNMENT
+  // FIND THE FOLANGE BEAUTY SPA PENDING ASSIGNMENT
   // ==========================================================
   const lookup = await findPendingAssignment({
     db,
     customerEmail,
   });
   if (lookup.status === "not_found") {
-    console.warn("No pending CHAREX Paystack assignment found for:", customerEmail);
+    console.warn(
+      "No pending Folange Beauty Spa Paystack assignment found for:",
+      customerEmail
+    );
     return {
       handled: false,
       reason: "pending_assignment_not_found",
@@ -277,7 +360,7 @@ const processDvaAssignmentSuccess = async (data) => {
       "Multiple pending Paystack assignments found for customer:",
       customerEmail,
       "count:",
-      lookup.count,
+      lookup.count
     );
     return {
       handled: false,
@@ -285,141 +368,238 @@ const processDvaAssignmentSuccess = async (data) => {
     };
   }
   const assignment = lookup.assignment;
-  const assignmentData = assignment.data || {};
-  const assignmentKey = assignment.id;
-  const userId = cleanString(assignmentData.userId);
-  const orderId = cleanString(assignmentData.orderId);
-  const storedOrderPath = cleanString(assignmentData.orderPath);
-  const paymentMode = normalizePaymentMode(assignmentData.paymentMode);
-  const paymentReference = cleanString(assignmentData.paymentReference);
-  const expectedAmount = Number(assignmentData.expectedAmount ?? assignmentData.amount);
+  const assignmentData =
+    assignment.data || {};
+  const assignmentKey =
+    assignment.id;
+  const userId = cleanString(
+    assignmentData.userId
+  );
+  const orderId = cleanString(
+    assignmentData.orderId
+  );
+  const storedOrderPath = cleanString(
+    assignmentData.orderPath
+  );
+  const paymentMode =
+    normalizePaymentMode(
+      assignmentData.paymentMode
+    );
+  const paymentReference = cleanString(
+    assignmentData.paymentReference
+  );
+  const expectedAmount = Number(
+    assignmentData.expectedAmount ??
+      assignmentData.amount
+  );
   const obligationTotal = Number(
-    assignmentData.obligationTotal ??
-      assignmentData.expectedAmount ??
-      assignmentData.amount,
+    assignmentData.obligationTotal ?? assignmentData.expectedAmount ?? assignmentData.amount
   );
   // ==========================================================
   // VALIDATE INTERNAL ASSIGNMENT
   // ==========================================================
   if (!userId || !orderId) {
-    throw new Error("Pending Paystack assignment is missing userId/orderId.");
+    throw new Error(
+      "Pending Paystack assignment is missing userId/orderId."
+    );
   }
   if (!paymentMode) {
-    throw new Error("Pending Paystack assignment has an invalid paymentMode.");
+    throw new Error(
+      "Pending Paystack assignment has an invalid paymentMode."
+    );
   }
   if (!paymentReference) {
-    throw new Error("Pending Paystack assignment is missing paymentReference.");
+    throw new Error(
+      "Pending Paystack assignment is missing paymentReference."
+    );
   }
-  if (!Number.isFinite(expectedAmount) || expectedAmount <= 0) {
-    throw new Error("Pending Paystack assignment has an invalid expectedAmount.");
+  if (
+    !Number.isFinite(expectedAmount) ||
+    expectedAmount <= 0
+  ) {
+    throw new Error(
+      "Pending Paystack assignment has an invalid expectedAmount."
+    );
   }
   // ==========================================================
   // CANONICAL ORDER PATH
   // ==========================================================
-  if (userId.includes("/") || orderId.includes("/")) {
-    throw new Error("Invalid userId/orderId in Paystack assignment.");
+  if (
+    userId.includes("/") ||
+    orderId.includes("/")
+  ) {
+    throw new Error(
+      "Invalid userId/orderId in Paystack assignment."
+    );
   }
-  const canonicalOrderPath = `${CHAREX_ROOT_PATH}/users/${userId}/orders/${orderId}`;
-  if (storedOrderPath && storedOrderPath !== canonicalOrderPath) {
-    throw new Error("Stored Paystack orderPath does not match canonical order path.");
+  const canonicalOrderPath =
+    `folange/main/users/${userId}/orders/${orderId}`;
+  if (
+    storedOrderPath &&
+    storedOrderPath !== canonicalOrderPath
+  ) {
+    throw new Error(
+      "Stored Paystack orderPath does not match canonical order path."
+    );
   }
-  const orderRef = db.doc(canonicalOrderPath);
+  const orderRef = db.doc(
+    canonicalOrderPath
+  );
   // ==========================================================
   // FIRESTORE TRANSACTION
   //
   // Updates:
   //
-  // 1. charex/main/paystackDvaAssignments/{assignmentKey}
+  // 1. paystackDvaAssignments/{assignmentKey}
   // 2. correct order payment section
   //
   // This DOES NOT mark the order paid.
   // ==========================================================
-  await db.runTransaction(async (transaction) => {
-    const freshAssignmentSnapshot = await transaction.get(assignment.ref);
-    const orderSnapshot = await transaction.get(orderRef);
-    if (!freshAssignmentSnapshot.exists) {
-      throw new Error("Paystack assignment disappeared before processing.");
-    }
-    if (!orderSnapshot.exists) {
-      throw new Error(`Order not found: ${canonicalOrderPath}`);
-    }
-    const freshAssignment = freshAssignmentSnapshot.data() || {};
-    const freshState = cleanString(
-      freshAssignment.status ||
-        freshAssignment.assignmentStatus ||
-        freshAssignment.state,
-    ).toLowerCase();
-    // ======================================================
-    // IDEMPOTENCY
-    // ======================================================
-    if (freshState === "assigned" || freshState === "assignment_success") {
-      const storedAccountNumber = cleanString(freshAssignment.accountNumber);
-      if (storedAccountNumber && storedAccountNumber === accountNumber) {
-        console.log("Paystack DVA assignment already processed:", assignmentKey);
-        return;
+  await db.runTransaction(
+    async (transaction) => {
+      const freshAssignmentSnapshot =
+        await transaction.get(
+          assignment.ref
+        );
+      const orderSnapshot =
+        await transaction.get(
+          orderRef
+        );
+      if (!freshAssignmentSnapshot.exists) {
+        throw new Error(
+          "Paystack assignment disappeared before processing."
+        );
       }
-      throw new Error("Assignment was already completed with a different DVA.");
-    }
-    if (freshState !== "assignment_pending" && freshState !== "pending") {
-      throw new Error(
-        `Paystack assignment is not pending. Current state: ${freshState}`,
+      if (!orderSnapshot.exists) {
+        throw new Error(
+          `Order not found: ${canonicalOrderPath}`
+        );
+      }
+      const freshAssignment =
+        freshAssignmentSnapshot.data() || {};
+      const freshState = cleanString(
+        freshAssignment.status ||
+          freshAssignment.assignmentStatus ||
+          freshAssignment.state
+      ).toLowerCase();
+      // ======================================================
+      // IDEMPOTENCY
+      // ======================================================
+      if (
+        freshState === "assigned" ||
+        freshState === "assignment_success"
+      ) {
+        const storedAccountNumber =
+          cleanString(
+            freshAssignment.accountNumber
+          );
+        if (
+          storedAccountNumber &&
+          storedAccountNumber === accountNumber
+        ) {
+          console.log(
+            "Paystack DVA assignment already processed:",
+            assignmentKey
+          );
+          return;
+        }
+        throw new Error(
+          "Assignment was already completed with a different DVA."
+        );
+      }
+      if (
+        freshState !== "assignment_pending" &&
+        freshState !== "pending"
+      ) {
+        throw new Error(
+          `Paystack assignment is not pending. Current state: ${freshState}`
+        );
+      }
+      // ======================================================
+      // UPDATE ORDER
+      // ======================================================
+      const orderUpdate =
+        buildDvaOrderUpdate({
+          paymentMode,
+          assignmentKey,
+          paymentReference,
+          expectedAmount,
+          obligationTotal,
+          customer,
+          dedicatedAccount,
+        });
+      transaction.update(
+        orderRef,
+        orderUpdate
+      );
+      // ======================================================
+      // UPDATE ASSIGNMENT INDEX
+      // ======================================================
+      transaction.set(
+        assignment.ref,
+        {
+          status: "assigned",
+          assignmentStatus:
+            "assigned",
+          paystackCustomerId:
+            customer?.id ?? null,
+          paystackCustomerCode:
+            customerCode || null,
+          customerEmail,
+          accountNumber,
+          accountName:
+            accountName || null,
+          bankName:
+            bankName || null,
+          bankSlug:
+            bankSlug || null,
+          dedicatedAccountId:
+            dedicatedAccount?.id ??
+            null,
+          currency:
+            cleanString(
+              dedicatedAccount?.currency ||
+                "NGN"
+            ),
+          active:
+            dedicatedAccount?.active ===
+            true,
+          assigned:
+            dedicatedAccount?.assigned ===
+            true,
+          paystackAssignedAt:
+            dedicatedAccount?.assignment
+              ?.assigned_at || null,
+          completedAt:
+            admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt:
+            admin.firestore.FieldValue.serverTimestamp(),
+        },
+        {
+          merge: true,
+        }
       );
     }
-    // ======================================================
-    // UPDATE ORDER
-    // ======================================================
-    const orderUpdate = buildDvaOrderUpdate({
-      paymentMode,
+  );
+  console.log(
+    "Paystack DVA linked to Folange Beauty Spa order:",
+    {
       assignmentKey,
+      orderPath:
+        canonicalOrderPath,
+      paymentMode,
       paymentReference,
       expectedAmount,
-      obligationTotal,
-      customer,
-      dedicatedAccount,
-    });
-    transaction.update(orderRef, orderUpdate);
-    // ======================================================
-    // UPDATE ASSIGNMENT INDEX
-    // ======================================================
-    transaction.set(
-      assignment.ref,
-      {
-        status: "assigned",
-        assignmentStatus: "assigned",
-        paystackCustomerId: customer?.id ?? null,
-        paystackCustomerCode: customerCode || null,
-        customerEmail,
-        accountNumber,
-        accountName: accountName || null,
-        bankName: bankName || null,
-        bankSlug: bankSlug || null,
-        dedicatedAccountId: dedicatedAccount?.id ?? null,
-        currency: cleanString(dedicatedAccount?.currency || "NGN"),
-        active: dedicatedAccount?.active === true,
-        assigned: dedicatedAccount?.assigned === true,
-        paystackAssignedAt: dedicatedAccount?.assignment?.assigned_at || null,
-        completedAt: admin.firestore.FieldValue.serverTimestamp(),
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-      },
-      {
-        merge: true,
-      },
-    );
-  });
-  console.log("Paystack DVA linked to CHAREX order:", {
-    assignmentKey,
-    orderPath: canonicalOrderPath,
-    paymentMode,
-    paymentReference,
-    expectedAmount,
-    customerCode,
-    accountNumber,
-    bankSlug,
-  });
+      customerCode,
+      accountNumber,
+      bankSlug,
+    }
+  );
   return {
     handled: true,
     assignmentKey,
-    orderPath: canonicalOrderPath,
+    orderPath:
+      canonicalOrderPath,
   };
 };
 // ============================================================
@@ -444,10 +624,12 @@ const getChargeReceiverAccountNumber = (data) =>
     data?.authorization?.receiver_bank_account_number ||
       data?.authorization?.receiver_account_number ||
       data?.receiver_bank_account_number ||
-      data?.receiver_account_number,
+      data?.receiver_account_number
   );
-const getChargeCustomerCode = (data) => cleanString(data?.customer?.customer_code);
-const getChargeCustomerEmail = (data) => normalizeEmail(data?.customer?.email);
+const getChargeCustomerCode = (data) =>
+  cleanString(data?.customer?.customer_code);
+const getChargeCustomerEmail = (data) =>
+  normalizeEmail(data?.customer?.email);
 const findAssignedPaymentForCharge = async ({
   db,
   receiverAccountNumber,
@@ -455,7 +637,7 @@ const findAssignedPaymentForCharge = async ({
   customerEmail,
   amountMinor,
 }) => {
-  const collectionRef = db.collection(CHAREX_ASSIGNMENTS_COLLECTION);
+  const collectionRef = db.collection("folange").doc("main").collection("paystackDvaAssignments");
   let snapshot = null;
   if (receiverAccountNumber) {
     snapshot = await collectionRef
@@ -468,7 +650,9 @@ const findAssignedPaymentForCharge = async ({
       .get();
   }
   if ((!snapshot || snapshot.empty) && customerEmail) {
-    snapshot = await collectionRef.where("customer.email", "==", customerEmail).get();
+    snapshot = await collectionRef
+      .where("customer.email", "==", customerEmail)
+      .get();
   }
   if (!snapshot || snapshot.empty) {
     return { status: "not_found", assignment: null };
@@ -477,10 +661,10 @@ const findAssignedPaymentForCharge = async ({
   snapshot.forEach((doc) => {
     const value = doc.data() || {};
     const state = cleanString(
-      value.status || value.assignmentStatus || value.state,
+      value.status || value.assignmentStatus || value.state
     ).toLowerCase();
     const paymentStatus = cleanString(
-      value.paymentStatus || value.chargeStatus,
+      value.paymentStatus || value.chargeStatus
     ).toLowerCase();
     if (
       (state === "assigned" || state === "assignment_success") &&
@@ -494,11 +678,13 @@ const findAssignedPaymentForCharge = async ({
     return { status: "not_found", assignment: null };
   }
   // A DVA is reusable per customer. Therefore account/customer identity alone
-  // cannot identify an CHAREX obligation when several are open.
+  // cannot identify an Folange Beauty Spa obligation when several are open.
   // Narrow the outstanding assignments by the exact incoming transfer amount.
   const incomingMinor = Math.round(Number(amountMinor));
   const exactAmountMatches = outstanding.filter((entry) => {
-    const expected = Number(entry?.data?.expectedAmount ?? entry?.data?.amount);
+    const expected = Number(
+      entry?.data?.expectedAmount ?? entry?.data?.amount
+    );
     if (!Number.isFinite(expected) || expected <= 0) return false;
     return Math.round(expected * 100) === incomingMinor;
   });
@@ -525,43 +711,64 @@ const processChargeSuccess = async (data) => {
   const firebase = getFirebaseAdmin();
   const db = firebase.firestore();
   const transactionId =
-    data?.id !== undefined && data?.id !== null ? String(data.id) : "";
+    data?.id !== undefined && data?.id !== null
+      ? String(data.id)
+      : "";
   const transactionReference = cleanString(data?.reference);
   const transactionStatus = cleanString(data?.status).toLowerCase();
   const currency = cleanString(data?.currency).toUpperCase();
   const channel = cleanString(data?.channel).toLowerCase();
-  const authorizationChannel = cleanString(data?.authorization?.channel).toLowerCase();
-  const receiverAccountNumber = getChargeReceiverAccountNumber(data);
+  const authorizationChannel = cleanString(
+    data?.authorization?.channel
+  ).toLowerCase();
+  const receiverAccountNumber =
+    getChargeReceiverAccountNumber(data);
   const customerCode = getChargeCustomerCode(data);
   const customerEmail = getChargeCustomerEmail(data);
   const amountMinor = Number(data?.amount);
   if (!transactionId || !transactionReference) {
-    throw new Error("Paystack charge.success is missing transaction id/reference.");
+    throw new Error(
+      "Paystack charge.success is missing transaction id/reference."
+    );
   }
   if (transactionStatus !== "success") {
-    throw new Error(`Paystack charge.success has invalid status: ${transactionStatus}`);
+    throw new Error(
+      `Paystack charge.success has invalid status: ${transactionStatus}`
+    );
   }
   if (currency !== "NGN") {
-    throw new Error(`Unsupported Paystack charge currency: ${currency}`);
+    throw new Error(
+      `Unsupported Paystack charge currency: ${currency}`
+    );
   }
   if (!Number.isFinite(amountMinor) || amountMinor <= 0) {
-    throw new Error("Paystack charge.success has an invalid amount.");
+    throw new Error(
+      "Paystack charge.success has an invalid amount."
+    );
   }
   const isDvaCharge =
     authorizationChannel === "dedicated_nuban" ||
     channel === "dedicated_nuban" ||
-    (channel === "bank_transfer" && (receiverAccountNumber || customerCode));
+    (
+      channel === "bank_transfer" &&
+      (receiverAccountNumber || customerCode)
+    );
   if (!isDvaCharge) {
-    console.log("Paystack charge.success is not a DVA transfer; ignored:", {
-      transactionId,
-      transactionReference,
-      channel,
-      authorizationChannel,
-    });
+    console.log(
+      "Paystack charge.success is not a DVA transfer; ignored:",
+      {
+        transactionId,
+        transactionReference,
+        channel,
+        authorizationChannel,
+      }
+    );
     return { handled: false, reason: "not_dva_charge" };
   }
   if (!receiverAccountNumber && !customerCode && !customerEmail) {
-    throw new Error("Paystack DVA charge has no receiver account/customer identifier.");
+    throw new Error(
+      "Paystack DVA charge has no receiver account/customer identifier."
+    );
   }
   const lookup = await findAssignedPaymentForCharge({
     db,
@@ -571,12 +778,15 @@ const processChargeSuccess = async (data) => {
     amountMinor,
   });
   if (lookup.status === "not_found") {
-    console.warn("No outstanding CHAREX Paystack assignment found for charge:", {
-      receiverAccountNumber,
-      customerCode,
-      customerEmail,
-      transactionReference,
-    });
+    console.warn(
+      "No outstanding Folange Beauty Spa Paystack assignment found for charge:",
+      {
+        receiverAccountNumber,
+        customerCode,
+        customerEmail,
+        transactionReference,
+      }
+    );
     return {
       handled: false,
       reason: "outstanding_assignment_not_found",
@@ -593,39 +803,39 @@ const processChargeSuccess = async (data) => {
         receivedAmount: amountMinor / 100,
         expectedAmounts: lookup.expectedAmounts || [],
         transactionReference,
-      },
+      }
     );
-    await db
-      .collection(CHAREX_TRANSACTIONS_COLLECTION)
-      .doc(transactionReference)
-      .set(
-        {
-          provider: "PAYSTACK_DVA",
-          status: "amount_mismatch",
-          transactionId,
-          transactionReference,
-          receivedAmountMinor: amountMinor,
-          receivedAmount: amountMinor / 100,
-          currency,
-          receiverAccountNumber: receiverAccountNumber || null,
-          customerCode: customerCode || null,
-          customerEmail: customerEmail || null,
-          expectedAmounts: lookup.expectedAmounts || [],
-          recordedAt: admin.firestore.FieldValue.serverTimestamp(),
-          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        },
-        { merge: true },
-      );
+    await db.collection("folange").doc("main").collection("paystack_transactions").doc(transactionReference).set(
+      {
+        provider: "PAYSTACK_DVA",
+        status: "amount_mismatch",
+        transactionId,
+        transactionReference,
+        receivedAmountMinor: amountMinor,
+        receivedAmount: amountMinor / 100,
+        currency,
+        receiverAccountNumber: receiverAccountNumber || null,
+        customerCode: customerCode || null,
+        customerEmail: customerEmail || null,
+        expectedAmounts: lookup.expectedAmounts || [],
+        recordedAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
     return { handled: false, reason: "amount_mismatch" };
   }
   if (lookup.status === "ambiguous") {
-    console.error("Multiple outstanding Paystack assignments match charge:", {
-      receiverAccountNumber,
-      customerCode,
-      customerEmail,
-      count: lookup.count,
-      transactionReference,
-    });
+    console.error(
+      "Multiple outstanding Paystack assignments match charge:",
+      {
+        receiverAccountNumber,
+        customerCode,
+        customerEmail,
+        count: lookup.count,
+        transactionReference,
+      }
+    );
     return {
       handled: false,
       reason: "ambiguous_outstanding_assignments",
@@ -637,47 +847,67 @@ const processChargeSuccess = async (data) => {
   const userId = cleanString(assignmentData.userId);
   const orderId = cleanString(assignmentData.orderId);
   const storedOrderPath = cleanString(assignmentData.orderPath);
-  const paymentMode = normalizePaymentMode(assignmentData.paymentMode);
-  const expectedAmount = Number(assignmentData.expectedAmount ?? assignmentData.amount);
-  const obligationTotal = Number(
-    assignmentData.obligationTotal ??
-      assignmentData.expectedAmount ??
-      assignmentData.amount,
+  const paymentMode =
+    normalizePaymentMode(assignmentData.paymentMode);
+  const expectedAmount = Number(
+    assignmentData.expectedAmount ?? assignmentData.amount
   );
-  const paymentReference = cleanString(assignmentData.paymentReference);
+  const obligationTotal = Number(
+    assignmentData.obligationTotal ?? assignmentData.expectedAmount ?? assignmentData.amount
+  );
+  const paymentReference =
+    cleanString(assignmentData.paymentReference);
   if (!userId || !orderId) {
-    throw new Error("Assigned Paystack payment is missing userId/orderId.");
+    throw new Error(
+      "Assigned Paystack payment is missing userId/orderId."
+    );
   }
   if (!paymentMode) {
-    throw new Error("Assigned Paystack payment has an invalid paymentMode.");
+    throw new Error(
+      "Assigned Paystack payment has an invalid paymentMode."
+    );
   }
   if (!Number.isFinite(expectedAmount) || expectedAmount <= 0) {
-    throw new Error("Assigned Paystack payment has an invalid expectedAmount.");
+    throw new Error(
+      "Assigned Paystack payment has an invalid expectedAmount."
+    );
   }
   if (userId.includes("/") || orderId.includes("/")) {
-    throw new Error("Invalid userId/orderId in Paystack assignment.");
+    throw new Error(
+      "Invalid userId/orderId in Paystack assignment."
+    );
   }
-  const canonicalOrderPath = `${CHAREX_ROOT_PATH}/users/${userId}/orders/${orderId}`;
-  if (storedOrderPath && storedOrderPath !== canonicalOrderPath) {
-    throw new Error("Stored Paystack orderPath does not match canonical order path.");
+  const canonicalOrderPath =
+    `folange/main/users/${userId}/orders/${orderId}`;
+  if (
+    storedOrderPath &&
+    storedOrderPath !== canonicalOrderPath
+  ) {
+    throw new Error(
+      "Stored Paystack orderPath does not match canonical order path."
+    );
   }
   const orderRef = db.doc(canonicalOrderPath);
   const transactionRef = db
-    .collection(CHAREX_TRANSACTIONS_COLLECTION)
+    .collection("folange").doc("main").collection("paystack_transactions")
     .doc(transactionReference);
   // Paystack returns NGN transaction amounts in kobo.
-  // CHAREX stores expectedAmount in naira.
-  const expectedAmountMinor = Math.round(expectedAmount * 100);
+  // Folange Beauty Spa stores expectedAmount in naira.
+  const expectedAmountMinor =
+    Math.round(expectedAmount * 100);
   if (Math.round(amountMinor) !== expectedAmountMinor) {
-    console.error("Paystack payment amount mismatch:", {
-      assignmentKey,
-      orderPath: canonicalOrderPath,
-      expectedAmount,
-      expectedAmountMinor,
-      receivedAmountMinor: amountMinor,
-      receivedAmount: amountMinor / 100,
-      transactionReference,
-    });
+    console.error(
+      "Paystack payment amount mismatch:",
+      {
+        assignmentKey,
+        orderPath: canonicalOrderPath,
+        expectedAmount,
+        expectedAmountMinor,
+        receivedAmountMinor: amountMinor,
+        receivedAmount: amountMinor / 100,
+        transactionReference,
+      }
+    );
     await transactionRef.set(
       {
         provider: "PAYSTACK_DVA",
@@ -692,74 +922,116 @@ const processChargeSuccess = async (data) => {
         receivedAmountMinor: amountMinor,
         receivedAmount: amountMinor / 100,
         currency,
-        receiverAccountNumber: receiverAccountNumber || null,
+        receiverAccountNumber:
+          receiverAccountNumber || null,
         customerCode: customerCode || null,
         customerEmail: customerEmail || null,
-        recordedAt: admin.firestore.FieldValue.serverTimestamp(),
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        recordedAt:
+          admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt:
+          admin.firestore.FieldValue.serverTimestamp(),
       },
-      { merge: true },
+      { merge: true }
     );
     return { handled: false, reason: "amount_mismatch" };
   }
   await db.runTransaction(async (transaction) => {
-    const orderSnapshot = await transaction.get(orderRef);
-    const assignmentSnapshot = await transaction.get(assignment.ref);
-    const transactionSnapshot = await transaction.get(transactionRef);
+    const orderSnapshot =
+      await transaction.get(orderRef);
+    const assignmentSnapshot =
+      await transaction.get(assignment.ref);
+    const transactionSnapshot =
+      await transaction.get(transactionRef);
     if (!orderSnapshot.exists) {
-      throw new Error(`Order not found: ${canonicalOrderPath}`);
+      throw new Error(
+        `Order not found: ${canonicalOrderPath}`
+      );
     }
     if (!assignmentSnapshot.exists) {
-      throw new Error("Paystack assignment disappeared before payment processing.");
+      throw new Error(
+        "Paystack assignment disappeared before payment processing."
+      );
     }
     if (transactionSnapshot.exists) {
-      const existingTransaction = transactionSnapshot.data() || {};
-      const existingStatus = cleanString(existingTransaction.status).toLowerCase();
-      if (existingStatus === "success" || existingStatus === "paid") {
-        console.log("Paystack charge already processed:", transactionReference);
+      const existingTransaction =
+        transactionSnapshot.data() || {};
+      const existingStatus = cleanString(
+        existingTransaction.status
+      ).toLowerCase();
+      if (
+        existingStatus === "success" ||
+        existingStatus === "paid"
+      ) {
+        console.log(
+          "Paystack charge already processed:",
+          transactionReference
+        );
         return;
       }
     }
-    const freshAssignment = assignmentSnapshot.data() || {};
+    const freshAssignment =
+      assignmentSnapshot.data() || {};
     const assignmentState = cleanString(
       freshAssignment.status ||
         freshAssignment.assignmentStatus ||
-        freshAssignment.state,
+        freshAssignment.state
     ).toLowerCase();
-    if (assignmentState !== "assigned" && assignmentState !== "assignment_success") {
+    if (
+      assignmentState !== "assigned" &&
+      assignmentState !== "assignment_success"
+    ) {
       throw new Error(
-        `Paystack assignment is not ready for payment. Current state: ${assignmentState}`,
+        `Paystack assignment is not ready for payment. Current state: ${assignmentState}`
       );
     }
-    const storedAccountNumber = cleanString(freshAssignment.accountNumber);
+    const storedAccountNumber = cleanString(
+      freshAssignment.accountNumber
+    );
     if (
       receiverAccountNumber &&
       storedAccountNumber &&
       receiverAccountNumber !== storedAccountNumber
     ) {
       throw new Error(
-        "Paystack charge receiver account does not match assignment DVA.",
+        "Paystack charge receiver account does not match assignment DVA."
       );
     }
     const orderData = orderSnapshot.data() || {};
-    const paymentObject = getPaymentObject(orderData, paymentMode);
+    const paymentObject =
+      getPaymentObject(orderData, paymentMode);
     const prefix = getPaymentPrefix(paymentMode);
     if (!prefix) {
-      throw new Error("Unable to determine Paystack payment path.");
-    }
-    const currentProvider = cleanString(paymentObject?.provider).toUpperCase();
-    if (currentProvider && currentProvider !== "PAYSTACK_DVA") {
-      throw new Error(`Order payment provider mismatch: ${currentProvider}`);
-    }
-    const currentAssignmentKey = cleanString(
-      paymentObject?.assignmentKey || paymentObject?.paystack?.assignmentKey,
-    );
-    if (currentAssignmentKey && currentAssignmentKey !== assignmentKey) {
       throw new Error(
-        "Order payment assignmentKey does not match Paystack charge assignment.",
+        "Unable to determine Paystack payment path."
       );
     }
-    const paidAt = cleanString(data?.paid_at) || cleanString(data?.paidAt) || null;
+    const currentProvider = cleanString(
+      paymentObject?.provider
+    ).toUpperCase();
+    if (
+      currentProvider &&
+      currentProvider !== "PAYSTACK_DVA"
+    ) {
+      throw new Error(
+        `Order payment provider mismatch: ${currentProvider}`
+      );
+    }
+    const currentAssignmentKey = cleanString(
+      paymentObject?.assignmentKey ||
+        paymentObject?.paystack?.assignmentKey
+    );
+    if (
+      currentAssignmentKey &&
+      currentAssignmentKey !== assignmentKey
+    ) {
+      throw new Error(
+        "Order payment assignmentKey does not match Paystack charge assignment."
+      );
+    }
+    const paidAt =
+      cleanString(data?.paid_at) ||
+      cleanString(data?.paidAt) ||
+      null;
     const receivedAmount = amountMinor / 100;
     const serverTs = admin.firestore.FieldValue.serverTimestamp();
     const fieldValue = admin.firestore.FieldValue;
@@ -775,8 +1047,8 @@ const processChargeSuccess = async (data) => {
       paymentMode === "shipment"
         ? orderData?.shipmentPayment || {}
         : paymentMode === "balance"
-          ? orderData?.balancePayment || {}
-          : null;
+        ? orderData?.balancePayment || {}
+        : null;
     const existingPaidCandidates = [
       parentPayment?.amountPaid,
       paymentObject?.amountPaid,
@@ -808,13 +1080,18 @@ const processChargeSuccess = async (data) => {
     const sectionExpected = sectionExpectedCandidates.length
       ? Math.max(...sectionExpectedCandidates)
       : previousPaidTotal + expectedAmount;
-    const newPaidTotal = Math.min(sectionExpected, previousPaidTotal + receivedAmount);
+    const newPaidTotal = Math.min(
+      sectionExpected,
+      previousPaidTotal + receivedAmount
+    );
     const outstanding = Math.max(0, sectionExpected - newPaidTotal);
     const isFullyPaid = outstanding <= 0;
     const nextState = isFullyPaid ? "paid" : "partial";
     const nextStatus = isFullyPaid ? "Paid" : "partial";
     const chargeKey = `PAYSTACK:${transactionReference}`;
-    const previousSuccessfulCount = Number(paymentObject?.inflow?.successfulCount || 0);
+    const previousSuccessfulCount = Number(
+      paymentObject?.inflow?.successfulCount || 0
+    );
     const successfulCount = previousSuccessfulCount + 1;
     const inflowPayload = {
       ...(paymentObject?.inflow || {}),
@@ -955,9 +1232,13 @@ const processChargeSuccess = async (data) => {
         cleanString(paymentObject?.paystackCustomerCode) ||
         null,
       [`${prefix}.paystack.customerId`]:
-        freshAssignment.paystackCustomerId ?? paymentObject?.paystackCustomerId ?? null,
+        freshAssignment.paystackCustomerId ??
+        paymentObject?.paystackCustomerId ??
+        null,
       [`${prefix}.paystack.dedicatedAccountId`]:
-        freshAssignment.dedicatedAccountId ?? paymentObject?.paystackDvaId ?? null,
+        freshAssignment.dedicatedAccountId ??
+        paymentObject?.paystackDvaId ??
+        null,
       [`${prefix}.paystack.assigned`]: true,
       [`${prefix}.paystack.active`]: freshAssignment.active !== false,
       [`${prefix}.paystack.assignedAt`]:
@@ -971,7 +1252,8 @@ const processChargeSuccess = async (data) => {
       [`${prefix}.paystack.currency`]: currency,
       [`${prefix}.paystack.channel`]:
         channel || authorizationChannel || "dedicated_nuban",
-      [`${prefix}.paystack.receiverAccountNumber`]: receiverAccountNumber || null,
+      [`${prefix}.paystack.receiverAccountNumber`]:
+        receiverAccountNumber || null,
       [`${prefix}.paystack.customerEmail`]: customerEmail || null,
       [`${prefix}.paystack.paidAt`]: isFullyPaid ? serverTs : null,
       [`${prefix}.paystack.paystackPaidAt`]: paidAt,
@@ -990,8 +1272,8 @@ const processChargeSuccess = async (data) => {
       paymentUpdate.orderStatus = isFullyPaid
         ? "Paid"
         : nextState === "partial"
-          ? "Partial"
-          : "Pending";
+        ? "Partial"
+        : "Pending";
     } else if (paymentMode === "shipment") {
       paymentUpdate["shipmentPayment.enabled"] = true;
       paymentUpdate["shipmentPayment.state"] = nextState;
@@ -1018,17 +1300,20 @@ const processChargeSuccess = async (data) => {
         paymentStatus: "paid",
         chargeStatus: "success",
         paystackTransactionId: transactionId,
-        paystackTransactionReference: transactionReference,
+        paystackTransactionReference:
+          transactionReference,
         paidAmount: receivedAmount,
         paymentIntentAmount: expectedAmount,
         obligationTotal: sectionExpected,
         cumulativePaidTotal: newPaidTotal,
         outstandingAfter: outstanding,
         paidAmountMinor: amountMinor,
-        paidAt: admin.firestore.FieldValue.serverTimestamp(),
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        paidAt:
+          admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt:
+          admin.firestore.FieldValue.serverTimestamp(),
       },
-      { merge: true },
+      { merge: true }
     );
     transaction.set(
       transactionRef,
@@ -1038,7 +1323,8 @@ const processChargeSuccess = async (data) => {
         transactionId,
         transactionReference,
         assignmentKey,
-        paymentReference: paymentReference || null,
+        paymentReference:
+          paymentReference || null,
         orderPath: canonicalOrderPath,
         userId,
         orderId,
@@ -1053,27 +1339,38 @@ const processChargeSuccess = async (data) => {
         state: nextState,
         amountMinor,
         currency,
-        channel: channel || authorizationChannel || "dedicated_nuban",
-        receiverAccountNumber: receiverAccountNumber || null,
+        channel:
+          channel ||
+          authorizationChannel ||
+          "dedicated_nuban",
+        receiverAccountNumber:
+          receiverAccountNumber || null,
         customerCode: customerCode || null,
         customerEmail: customerEmail || null,
-        gatewayResponse: cleanString(data?.gateway_response),
-        paystackPaidAt: cleanString(data?.paid_at) || null,
-        processedAt: admin.firestore.FieldValue.serverTimestamp(),
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        gatewayResponse:
+          cleanString(data?.gateway_response),
+        paystackPaidAt:
+          cleanString(data?.paid_at) || null,
+        processedAt:
+          admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt:
+          admin.firestore.FieldValue.serverTimestamp(),
       },
-      { merge: true },
+      { merge: true }
     );
   });
-  console.log("Paystack payment linked to CHAREX order:", {
-    assignmentKey,
-    orderPath: canonicalOrderPath,
-    paymentMode,
-    expectedAmount,
-    receivedAmount: amountMinor / 100,
-    transactionReference,
-    receiverAccountNumber,
-  });
+  console.log(
+    "Paystack payment linked to Folange Beauty Spa order:",
+    {
+      assignmentKey,
+      orderPath: canonicalOrderPath,
+      paymentMode,
+      expectedAmount,
+      receivedAmount: amountMinor / 100,
+      transactionReference,
+      receiverAccountNumber,
+    }
+  );
   return {
     handled: true,
     assignmentKey,
@@ -1097,12 +1394,18 @@ exports.handler = async (event) => {
   // ==========================================================
   // SECRET KEY
   // ==========================================================
-  const secretKey = String(process.env.PAYSTACK_SECRET_KEY || "").trim();
-  if (!secretKey) {
-    console.error("PAYSTACK_SECRET_KEY is missing.");
+  const secretKey = String(
+    process.env.FOLANGE_PAYSTACK_SECRET_KEY ||
+      ""
+  ).trim();
+  if (!secretKey || !secretKey.startsWith("sk_live_")) {
+    console.error(
+      "FOLANGE_PAYSTACK_SECRET_KEY is missing."
+    );
     return response(500, {
       success: false,
-      message: "Server configuration error.",
+      message:
+        "Server configuration error.",
     });
   }
   // ==========================================================
@@ -1112,20 +1415,33 @@ exports.handler = async (event) => {
   // Paystack signs the original payload.
   // Signature verification therefore happens before JSON.parse.
   // ==========================================================
-  const rawBody = event.body || "";
+  const rawBody =
+    event.body || "";
   const signature =
-    event.headers?.["x-paystack-signature"] ||
-    event.headers?.["X-Paystack-Signature"] ||
+    event.headers?.[
+      "x-paystack-signature"
+    ] ||
+    event.headers?.[
+      "X-Paystack-Signature"
+    ] ||
     "";
   // ==========================================================
   // VERIFY PAYSTACK SIGNATURE
   // ==========================================================
-  const validSignature = verifyPaystackSignature(rawBody, signature, secretKey);
+  const validSignature =
+    verifyPaystackSignature(
+      rawBody,
+      signature,
+      secretKey
+    );
   if (!validSignature) {
-    console.error("Rejected Paystack webhook: invalid signature.");
+    console.error(
+      "Rejected Paystack webhook: invalid signature."
+    );
     return response(401, {
       success: false,
-      message: "Invalid webhook signature.",
+      message:
+        "Invalid webhook signature.",
     });
   }
   // ==========================================================
@@ -1133,24 +1449,47 @@ exports.handler = async (event) => {
   // ==========================================================
   let paystackEvent;
   try {
-    paystackEvent = JSON.parse(rawBody);
+    paystackEvent =
+      JSON.parse(rawBody);
   } catch (error) {
-    console.error("Unable to parse Paystack webhook:", error);
+    console.error(
+      "Unable to parse Paystack webhook:",
+      error
+    );
     return response(400, {
       success: false,
-      message: "Invalid webhook payload.",
+      message:
+        "Invalid webhook payload.",
     });
   }
-  const eventType = paystackEvent?.event;
-  const data = paystackEvent?.data;
-  console.log("Verified Paystack webhook:", eventType);
+  const eventType =
+    paystackEvent?.event;
+  const data =
+    paystackEvent?.data;
+  // Fail closed if an event explicitly belongs to a non-live environment.
+  if (data?.domain && String(data.domain).toLowerCase() !== "live") {
+    return response(400, { success: false, message: "Non-live Paystack event rejected." });
+  }
+  console.log(
+    "Verified Paystack webhook:",
+    eventType
+  );
   // ==========================================================
   // DVA ASSIGNMENT SUCCESS
   // ==========================================================
-  if (eventType === "dedicatedaccount.assign.success") {
-    console.log("Paystack DVA assignment successful:", data);
+  if (
+    eventType ===
+    "dedicatedaccount.assign.success"
+  ) {
+    console.log(
+      "Paystack DVA assignment successful:",
+      data
+    );
     try {
-      const result = await processDvaAssignmentSuccess(data);
+      const result =
+        await processDvaAssignmentSuccess(
+          data
+        );
       // ------------------------------------------------------
       // If we cannot safely identify exactly one assignment,
       // acknowledge the webhook but DO NOT modify an order.
@@ -1158,7 +1497,7 @@ exports.handler = async (event) => {
       if (!result.handled) {
         console.warn(
           "Paystack assignment event acknowledged without order update:",
-          result.reason,
+          result.reason
         );
         return response(200, {
           success: true,
@@ -1173,11 +1512,15 @@ exports.handler = async (event) => {
         handled: true,
       });
     } catch (error) {
-      console.error("Failed to process Paystack DVA assignment:", error);
+      console.error(
+        "Failed to process Paystack DVA assignment:",
+        error
+      );
       return response(500, {
         success: false,
         received: true,
-        message: "Unable to process DVA assignment.",
+        message:
+          "Unable to process DVA assignment.",
       });
     }
   }
@@ -1186,8 +1529,14 @@ exports.handler = async (event) => {
   //
   // Still log only.
   // ==========================================================
-  if (eventType === "dedicatedaccount.assign.failed") {
-    console.error("Paystack DVA assignment failed:", data);
+  if (
+    eventType ===
+    "dedicatedaccount.assign.failed"
+  ) {
+    console.error(
+      "Paystack DVA assignment failed:",
+      data
+    );
     return response(200, {
       success: true,
       received: true,
@@ -1196,18 +1545,28 @@ exports.handler = async (event) => {
   // ==========================================================
   // SUCCESSFUL PAYMENT
   //
-  // charge.success below applies verified transfers to their scoped CHAREX order.
+  // IMPORTANT:
+  // DO NOT mark an Folange Beauty Spa order paid yet.
+  //
+  // charge.success will be wired only after the DVA/order
+  // assignment flow has been proven.
   // ==========================================================
   // SUCCESSFUL PAYSTACK DVA PAYMENT
   // ==========================================================
-  if (eventType === "charge.success") {
-    console.log("Paystack charge.success received:", data);
+  if (
+    eventType === "charge.success"
+  ) {
+    console.log(
+      "Paystack charge.success received:",
+      data
+    );
     try {
-      const result = await processChargeSuccess(data);
+      const result =
+        await processChargeSuccess(data);
       if (!result.handled) {
         console.warn(
           "Paystack charge acknowledged without marking an order paid:",
-          result.reason,
+          result.reason
         );
         return response(200, {
           success: true,
@@ -1220,24 +1579,36 @@ exports.handler = async (event) => {
         success: true,
         received: true,
         handled: true,
-        transactionReference: result.transactionReference,
+        transactionReference:
+          result.transactionReference,
       });
     } catch (error) {
-      console.error("Failed to process Paystack charge.success:", error);
+      console.error(
+        "Failed to process Paystack charge.success:",
+        error
+      );
       return response(500, {
         success: false,
         received: true,
-        message: "Unable to process Paystack payment.",
+        message:
+          "Unable to process Paystack payment.",
       });
     }
   }
   // ==========================================================
   // OTHER PAYSTACK EVENTS
   // ==========================================================
-  console.log("Paystack webhook ignored:", eventType);
+  console.log(
+    "Paystack webhook ignored:",
+    eventType
+  );
   return response(200, {
     success: true,
     received: true,
     ignored: true,
   });
 };
+ 
+ 
+ 
+ 

@@ -1,10 +1,9 @@
-// netlify/functions/paystack-fetch-providers.js
-// This function has no Firestore reads or writes; provider values come from Paystack.
-// For local testing, PAYSTACK_SECRET_KEY must contain your server-side test key.
 
+// netlify/functions/folange-paystack-fetch-providers.js
+// Folange Beauty Spa: lists available Paystack DVA banks without writing Firestore.
 const PAYSTACK_BASE_URL = "https://api.paystack.co";
-
-const jsonResponse = (statusCode, body) => ({
+ 
+const reply = (statusCode, payload) => ({
   statusCode,
   headers: {
     "Content-Type": "application/json",
@@ -12,106 +11,68 @@ const jsonResponse = (statusCode, body) => ({
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Allow-Methods": "GET, OPTIONS",
   },
-  body: JSON.stringify(body),
+  body: JSON.stringify(payload),
 });
-
+ 
 exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") {
-    return {
-      statusCode: 204,
-      headers: {
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Headers": "Content-Type, Authorization",
-        "Access-Control-Allow-Methods": "GET, OPTIONS",
-      },
-      body: "",
-    };
+    return { statusCode: 204, headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET, OPTIONS",
+    }, body: "" };
   }
-
   if (event.httpMethod !== "GET") {
-    return jsonResponse(405, {
+    return reply(405, { success: false, message: "Method not allowed. Use GET." });
+  }
+ 
+  // This key is server-side ONLY. Never use REACT_APP_ prefixes for secrets.
+  const secretKey = String(process.env.FOLANGE_PAYSTACK_SECRET_KEY || "").trim();
+  if (!secretKey.startsWith("sk_live_")) {
+    return reply(503, {
       success: false,
-      message: "Method not allowed. Use GET.",
+      message: "Folange Paystack live secret key is not configured on the server.",
     });
   }
-
-  const secretKey = String(process.env.PAYSTACK_SECRET_KEY || "").trim();
-
-  if (!secretKey) {
-    console.error("PAYSTACK_SECRET_KEY is missing from Netlify environment variables.");
-    return jsonResponse(500, {
-      success: false,
-      message: "Paystack has not been configured on the server.",
-    });
-  }
-
   try {
-    const response = await fetch(
-      `${PAYSTACK_BASE_URL}/dedicated_account/available_providers`,
-      {
-        method: "GET",
-        headers: { Authorization: `Bearer ${secretKey}` },
-      },
-    );
-
-    let paystackResponse;
-
+    const response = await fetch(`${PAYSTACK_BASE_URL}/dedicated_account/available_providers`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${secretKey}` },
+    });
+    let body;
     try {
-      paystackResponse = await response.json();
-    } catch (error) {
-      console.error("Unable to parse Paystack provider response:", error);
-      return jsonResponse(502, {
-        success: false,
-        message: "Paystack returned an unreadable provider response.",
-      });
+      body = await response.json();
+    } catch {
+      return reply(502, { success: false, message: "Paystack returned an unreadable response." });
     }
-
-    if (!response.ok || paystackResponse?.status !== true) {
-      console.error("Paystack Fetch Providers failed:", paystackResponse);
-      return jsonResponse(response.status >= 400 ? response.status : 502, {
+    if (!response.ok || body?.status !== true) {
+      console.error("Folange Paystack provider lookup failed:", response.status);
+      return reply(response.status >= 400 ? response.status : 502, {
         success: false,
-        message:
-          paystackResponse?.message || "Unable to retrieve Paystack DVA providers.",
         provider: "paystack",
+        message: body?.message || "Unable to retrieve DVA providers.",
       });
     }
-
-    const rawProviders = Array.isArray(paystackResponse?.data)
-      ? paystackResponse.data
-      : [];
-
-    const providers = rawProviders
-      .map((provider) => ({
-        provider_slug: provider?.provider_slug || "",
-        bank_id: provider?.bank_id ?? null,
-        bank_name: provider?.bank_name || "",
-        id: provider?.id ?? null,
+    const providers = (Array.isArray(body?.data) ? body.data : [])
+      .map((p) => ({
+        provider_slug: p?.provider_slug || "",
+        bank_id: p?.bank_id ?? null,
+        bank_name: p?.bank_name || "",
+        id: p?.id ?? null,
       }))
-      .filter((provider) => provider.provider_slug && provider.bank_name);
-
-    if (!providers.length) {
-      return jsonResponse(200, {
-        success: true,
-        provider: "paystack",
-        message:
-          paystackResponse?.message || "Dedicated account providers retrieved.",
-        data: [],
-      });
-    }
-
-    return jsonResponse(200, {
+      .filter((p) => p.provider_slug && p.bank_name);
+    return reply(200, {
       success: true,
       provider: "paystack",
-      message: paystackResponse?.message || "Dedicated account providers retrieved.",
+      message: body?.message || "Dedicated account providers retrieved.",
       data: providers,
     });
   } catch (error) {
-    console.error("Paystack Fetch Providers network error:", error);
-    return jsonResponse(500, {
+    console.error("Folange provider request error:", error?.message);
+    return reply(502, {
       success: false,
       provider: "paystack",
-      message:
-        "Unable to communicate with Paystack right now. Please try again.",
+      message: "Unable to communicate with Paystack right now.",
     });
   }
 };
