@@ -10,6 +10,7 @@ import {
 } from "react-icons/fa";
 import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { db as appFirestore } from "../firebase";
+import { getAuth } from "firebase/auth";
 import {
   FOLANGE_STORE_ID,
   FOLANGE_BROWSER_KEYS,
@@ -162,26 +163,13 @@ const normalizeCheckoutShippingAddress = (address) => {
   return { ...address, phone: normalizeNgPhoneToLocal(address.phone) };
 };
 
-// ✅ Helper: generate random 11-digit BVN (first digit 1–9)
-const generateRandomBvn = () => {
-  let bvn = "";
-  for (let i = 0; i < 11; i++) {
-    const digit =
-      i === 0
-        ? Math.floor(Math.random() * 9) + 1
-        : Math.floor(Math.random() * 10);
-    bvn += String(digit);
-  }
-  return bvn;
-};
-
-// Normalize the stored phone and ensure a BVN, saving only changed address fields.
+// Normalize the stored phone; never invent identity credentials for live payment onboarding.
 const ensureBvnForUser = async (userId, shippingAddress = {}) => {
   const address = normalizeCheckoutShippingAddress(shippingAddress) || {};
-  const currentBvn = String(address.bvn || "").trim();
   const addressPatch = {};
 
-  if (!/^\d{11}$/.test(currentBvn)) addressPatch.bvn = generateRandomBvn();
+  // Never fabricate an identity number for live payment onboarding.
+  // If the payment provider requires a BVN, collect a genuine one through its approved secure process.
   if (isValidLocalPhone(address.phone) && address.phone !== String(shippingAddress?.phone || "")) {
     addressPatch.phone = address.phone;
   }
@@ -1415,20 +1403,18 @@ const CheckoutPage = () => {
   }, [vaExpireAt]);
 
   const handleAddressSaved = async () => {
-    if (!currentUser) return;
-
-    const snap = await getDoc(doc(db, ...folangeUserPath(currentUser.uid)));
-    if (snap.exists()) {
-      const data = snap.data();
-      if (data.shippingAddress) {
-        const ensuredAddress = await ensureBvnForUser(
-          currentUser.uid,
-          data.shippingAddress,
-        );
-        setShippingAddress(normalizeCheckoutShippingAddress(ensuredAddress));
-      }
+    const signedInUser = getAuth(appFirestore.app).currentUser;
+    if (!signedInUser) throw new Error("Please sign in again.");
+    const snap = await getDoc(doc(db, ...folangeUserPath(signedInUser.uid)));
+    const saved = snap.data()?.shippingAddress;
+    const normalized = normalizeCheckoutShippingAddress(saved);
+    if (!normalized?.firstName || !normalized?.lastName || !normalized?.email ||
+        !isValidLocalPhone(normalized.phone) || !getReadableShippingAddress(normalized)) {
+      setCurrentStep("shipping");
+      throw new Error("Shipping address was not saved correctly. Please check your details.");
     }
-
+    setShippingAddress(normalized);
+    setPaystackTransition(null);
     setCurrentStep("review");
   };
 
@@ -3475,6 +3461,7 @@ const CheckoutPage = () => {
     uid,
     orderId,
     mode,
+    expectedReference,
     timeoutMs = 45000,
   }) => {
     const startedAt = Date.now();
@@ -3505,14 +3492,17 @@ const CheckoutPage = () => {
         .replace(/\D/g, "")
         .trim();
 
-      if (assignmentStatus === "assigned" && accountNumber) {
+      if (assignmentStatus === "assigned" && accountNumber &&
+          String(payment?.provider || "").toUpperCase() === "PAYSTACK_DVA" &&
+          String(payment?.environment || payment?.paystack?.environment || "").toLowerCase() === "live" &&
+          (!expectedReference || (payment?.paymentReference || payment?.reference) === expectedReference)) {
         return {
           vNUBAN: accountNumber,
           accountNumber,
           accountName:
             payment?.accountName ||
             payment?.paystack?.accountName ||
-            "Import With Bliss Customer",
+            "Folange Customer",
           bankName:
             payment?.bankName ||
             payment?.paystack?.bankName ||
@@ -3637,27 +3627,34 @@ const CheckoutPage = () => {
     amount,
     address,
   }) => {
+    const canonicalOrderPath = getFolangeOrderPath(uid, orderId);
+    if (orderPath && normalizeFolangeOrderPath(orderPath) !== canonicalOrderPath) throw new Error("Invalid Folange order path.");
     const customer = getPaystackCustomerDetails(address);
+    const signedInUser = getAuth(appFirestore.app).currentUser;
+    if (!signedInUser || signedInUser.uid !== uid) {
+      throw new Error("Please sign in again to prepare a Folange payment account.");
+    }
+    const idToken = await signedInUser.getIdToken();
     const paymentRef =
-      `PAYSTACK_${String(mode || "order").toUpperCase()}_${orderId}_${Date.now()}`;
+      `FOLANGE_PAYSTACK_${String(mode || "order").toUpperCase()}_${orderId}_${Date.now()}`;
 
     setPaymentReference(paymentRef);
 
-    const preferredBank =
-      process.env.NODE_ENV === "production"
-        ? "titan-paystack"
-        : "test-bank";
+    const preferredBank = "titan-paystack";
 
     const res = await fetch(
       "/.netlify/functions/paystack-create-dva",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
         body: JSON.stringify({
-          storeId: FOLANGE_STORE_ID,
           userId: uid,
           orderId,
-          orderPath: getFolangeOrderPath(uid, orderId),
+          orderPath: canonicalOrderPath,
+          store: "folange",
+          rootPath: "folange/main",
+          environment: "live",
+          testMode: false,
           paymentMode: mode,
           ...(mode === "shipment" ? { vatExempt: true, vatAmount: 0 } : {}),
           paymentReference: paymentRef,
@@ -3681,10 +3678,14 @@ const CheckoutPage = () => {
       );
     }
 
+    if (String(data?.environment || "").toLowerCase() !== "live") {
+      throw new Error("Folange payment server did not confirm LIVE mode. Verify the deployed live secret key and webhook before accepting payments.");
+    }
     const va = await waitForPaystackDvaAssignment({
       uid,
       orderId,
       mode,
+      expectedReference: paymentRef,
     });
 
     return { va, paymentRef };

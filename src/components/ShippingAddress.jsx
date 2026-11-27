@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { doc, setDoc, getDoc, updateDoc } from "firebase/firestore";
 import { db } from "../firebase";
+import { folangeUserPath } from "../config/folangePaths";
 import {
   getAuth,
   createUserWithEmailAndPassword,
@@ -11,35 +12,26 @@ import CredentialsModal from "./CredentialsModal"; // <- reusable modal
 import { useNavigate } from "react-router-dom";
 import { useMyContext } from "../Context/MyContext";
 
-// ✅ CHAREX FIRESTORE PATH
+// ✅ FOLANGE FIRESTORE PATH
 // All shipping profile reads and writes are stored under:
-// charex/main/users/{uid}
-const charexUserRef = (uid) =>
-  doc(db, "charex", "main", "users", uid);
+// folange/main/users/{uid}
+const folangeUserRef = (uid) =>
+  doc(db, ...folangeUserPath(uid));
 
-// ✅ helpers
-const onlyDigits = (s) => String(s || "").replace(/\D/g, "");
-
-/**
- * ✅ Normalize Nigerian numbers to MSISDN-like digits.
- * - Keeps already-saved old values exactly as they are WHEN FETCHING (per your request)
- * - On NEW edits/saves, we normalize and store consistent format.
- *
- * Rules:
- * - "0803xxxxxxx" (11 digits starting 0) -> "234803xxxxxxx"
- * - "803xxxxxxx" (10 digits) -> "234803xxxxxxx"
- * - "+234803..." or "234803..." -> "234803..."
- * - anything else -> digits-only fallback
- */
-const normalizeNgPhoneTo234 = (input) => {
-  const d = onlyDigits(input);
-
-  if (d.length === 11 && d.startsWith("0")) return "234" + d.slice(1);
-  if (d.length === 10) return "234" + d;
-  if (d.startsWith("234") && d.length >= 13) return d;
-
-  return d;
+// Keep saved checkout phone numbers in Nigerian local format: 08030611606.
+// Pasted +234 / 234 / 00234 values are converted to a leading zero.
+const normalizeNgPhoneToLocal = (input = "") => {
+  let digits = String(input ?? "").replace(/\D/g, "");
+  if (digits.startsWith("00234")) digits = digits.slice(5);
+  else if (digits.startsWith("234")) digits = digits.slice(3);
+  // Handle +234 (0) 803... entered with an optional trunk zero.
+  if (digits.startsWith("00") && digits.length > 10) digits = digits.slice(1);
+  // Don't interfere with incremental typing. Prefix 0 once all 10 digits exist.
+  if (!digits.startsWith("0") && digits.length >= 10) digits = `0${digits}`;
+  return digits.slice(0, 11);
 };
+
+const isValidLocalPhone = (phone) => /^0\d{10}$/.test(String(phone || ""));
 
 const ShippingAddress = ({ user, onClose, onSuccess }) => {
   const {
@@ -57,19 +49,27 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
     phone: "",
     email: user?.email || "",
     fullAddress: "",
-    // bvn: "", // ✅ BVN (commented out for now)
-    // country: "", // removed (optional)
   });
+
+  // Only new customers choose a password. It is sent solely to Firebase Auth.
+  const [accountPassword, setAccountPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
 
   const [currentUser, setCurrentUser] = useState(null);
   const [saving, setSaving] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(false);
 
-  const auth = getAuth();
+  const auth = getAuth(db.app);
   const navigate = useNavigate();
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (u) => setCurrentUser(u));
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      (u) => { setCurrentUser(u); setAuthReady(true); },
+      (error) => { console.error("Authentication status error:", error); setAuthReady(true); }
+    );
     return () => unsubscribe();
   }, [auth]);
 
@@ -81,7 +81,7 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
     (async () => {
       setLoadingProfile(true);
       try {
-        const userRef = charexUserRef(currentUser.uid);
+        const userRef = folangeUserRef(currentUser.uid);
         const snap = await getDoc(userRef);
 
         if (snap.exists()) {
@@ -105,12 +105,8 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
               firstName: saved.firstName ?? prev.firstName,
               lastName: saved.lastName ?? prev.lastName,
 
-              /**
-               * ✅ IMPORTANT (per your request):
-               * When fetching, keep old saved phone EXACTLY as stored.
-               * We do NOT normalize here, so old records remain the same in UI.
-               */
-              phone: saved.phone ?? prev.phone,
+              // Display existing 234... records as 080... without writing on read.
+              phone: normalizeNgPhoneToLocal(saved.phone ?? prev.phone),
 
               email: saved.email || prev.email || currentUser.email || "",
               fullAddress: derivedFullAddress || prev.fullAddress || "",
@@ -140,10 +136,8 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
   const handleChange = (e) => {
     let value = e.target.value;
 
-    // ✅ phone: allow user to type anything, but store a normalized "234..." in state
-    // (this affects what gets saved; fetch still shows old values until edited)
     if (e.target.name === "phone") {
-      value = normalizeNgPhoneTo234(value);
+      value = normalizeNgPhoneToLocal(value);
     }
 
     setFormData((prev) => ({ ...prev, [e.target.name]: value }));
@@ -163,8 +157,8 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
     firstName: (formData.firstName || "").trim(),
     lastName: (formData.lastName || "").trim(),
 
-    // ✅ normalize on SAVE (even if old record had 080..., it becomes 234... after user edits/saves)
-    phone: normalizeNgPhoneTo234(formData.phone),
+    // The same local 11-digit value is stored in the customer profile.
+    phone: normalizeNgPhoneToLocal(formData.phone),
 
     email: (formData.email || "").trim(),
     fullAddress: (formData.fullAddress || "").trim(),
@@ -172,96 +166,76 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (saving) return;
+    if (saving || !authReady) return;
+
+    const payload = buildPayload();
+    if (!payload.title || !payload.firstName || !payload.lastName || !payload.email) {
+      toast.error("Complete your name, title and email address.");
+      return;
+    }
+    if (!isValidLocalPhone(payload.phone)) {
+      toast.error("Enter exactly 11 digits starting with 0, e.g. 08030611606.");
+      return;
+    }
+    if (!payload.fullAddress) {
+      toast.error("Full address is required.");
+      return;
+    }
+    if (!currentUser) {
+      if (accountPassword.length < 8) {
+        toast.error("Choose a password with at least 8 characters.");
+        return;
+      }
+      if (accountPassword !== confirmPassword) {
+        toast.error("Your passwords do not match.");
+        return;
+      }
+    }
+
     setSaving(true);
-
     try {
-      let userId = currentUser?.uid;
-
-      // basic validation
-      if (!formData.email || !formData.phone) {
-        toast.error("Email and phone number are required.");
-        setSaving(false);
-        return;
-      }
-
-      // ✅ phone validation: must be reasonable digits, prefer 234... (UBA examples)
-      const phoneNorm = normalizeNgPhoneTo234(formData.phone);
-      if (!phoneNorm || phoneNorm.length < 10) {
-        toast.error("Please enter a valid phone number.");
-        setSaving(false);
-        return;
-      }
-
-      // If you want to enforce Nigeria format strictly, uncomment:
-      // if (!phoneNorm.startsWith("234") || phoneNorm.length < 13) {
-      //   toast.error("Enter a valid Nigerian phone number (e.g. 080..., 070..., +234...).");
-      //   setSaving(false);
-      //   return;
-      // }
-
-      if (!formData.fullAddress?.trim()) {
-        toast.error("Full address is required.");
-        setSaving(false);
-        return;
-      }
-
-      const payload = buildPayload();
-
       if (!currentUser) {
-        // Creating a new account from shipping modal
-        const password = payload.phone; // your existing logic (now digits-only / normalized)
+        // Never derive passwords from a phone number or save them in Firestore.
         const name = `${payload.firstName} ${payload.lastName}`.trim();
-
-        try {
-          const userCredential = await createUserWithEmailAndPassword(
-            auth,
-            payload.email,
-            password
-          );
-          const newUser = userCredential.user;
-          userId = newUser.uid;
-
-          const userRef = charexUserRef(userId);
-
-          await setDoc(
-            userRef,
-            {
-              shippingAddress: payload,
-              email: payload.email,
-              name,
-            },
-            { merge: true }
-          );
-
-          openCredentialsModal(payload.email, password);
-          toast.success("Account created and shipping info saved!");
-        } catch (authError) {
-          console.error("Auth error:", authError);
-          if (authError?.code === "auth/email-already-in-use") {
-            toast.error("Email already in use. Please sign in instead.");
-          } else if (authError?.code === "auth/weak-password") {
-            toast.error("Password too weak. Phone number must be at least 6 digits.");
-          } else {
-            toast.error("Failed to create account.");
-          }
-        } finally {
-          setSaving(false);
-        }
+        const userCredential = await createUserWithEmailAndPassword(
+          auth, payload.email, accountPassword
+        );
+        const userId = userCredential.user.uid;
+        // Auth account exists from this point. If a profile save fails, keep it
+        // and ask the customer to retry while signed in; don't create duplicates.
+        await setDoc(
+          folangeUserRef(userId),
+          { shippingAddress: payload, email: payload.email, name },
+          { merge: true }
+        );
+        setAccountPassword("");
+        setConfirmPassword("");
+        // Keep the existing success/continue-to-checkout experience, but
+        // never pass a password to the credentials display modal.
+        openCredentialsModal(payload.email, "");
+        toast.success("Account created and shipping address saved!");
       } else {
-        // Existing user: just save shipping info
-        const userRef = charexUserRef(userId);
-
-        await setDoc(userRef, { shippingAddress: payload }, { merge: true });
-
+        await setDoc(
+          folangeUserRef(currentUser.uid),
+          { shippingAddress: payload },
+          { merge: true }
+        );
         toast.success("Shipping address saved!");
-        onSuccess && onSuccess();
-        onClose && onClose();
-        setSaving(false);
+        await onSuccess?.();
+        onClose?.();
       }
     } catch (error) {
-      console.error("Error saving address:", error);
-      toast.error("Failed to save address. Please try again.");
+      console.error("Shipping address save error:", error);
+      if (error?.code === "auth/email-already-in-use") {
+        toast.error("Email already registered. Please sign in instead.");
+      } else if (error?.code === "auth/invalid-email") {
+        toast.error("Please enter a valid email address.");
+      } else if (error?.code === "auth/weak-password") {
+        toast.error("Choose a stronger password.");
+      } else {
+        toast.error("Unable to save your details. Please try again.");
+      }
+    } finally {
       setSaving(false);
     }
   };
@@ -278,10 +252,11 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
         <div className="bg-white p-6 sm:p-8 rounded-2xl w-full max-w-md sm:max-w-lg md:max-w-2xl shadow-lg relative overflow-y-auto max-h-[90vh]">
           <button
             onClick={handleClose}
-            className="absolute top-4 right-4 text-gray-500 hover:text-purple-600 text-2xl font-bold"
+            className="absolute top-4 right-4 text-gray-500 hover:text-[#9333ea] text-2xl font-bold"
             type="button"
+            aria-label="Close shipping address"
           >
-            ✕
+            {"\u00D7"}
           </button>
 
           <h2 className="text-2xl sm:text-3xl font-semibold mb-2 text-center text-gray-800">
@@ -298,7 +273,7 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
               value={formData.title}
               onChange={handleChange}
               required
-              className="border p-3 rounded-lg outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition"
+              className="border p-3 rounded-lg outline-none focus:ring-2 focus:ring-[#9333ea] focus:border-[#9333ea] transition"
             />
 
             <input
@@ -307,7 +282,7 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
               value={formData.firstName}
               onChange={handleChange}
               required
-              className="border p-3 rounded-lg outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition"
+              className="border p-3 rounded-lg outline-none focus:ring-2 focus:ring-[#9333ea] focus:border-[#9333ea] transition"
             />
 
             <input
@@ -316,16 +291,22 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
               value={formData.lastName}
               onChange={handleChange}
               required
-              className="border p-3 rounded-lg outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition"
+              className="border p-3 rounded-lg outline-none focus:ring-2 focus:ring-[#9333ea] focus:border-[#9333ea] transition"
             />
 
             <input
               name="phone"
-              placeholder="Phone (e.g. 080..., +234...)"
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              placeholder="Phone (e.g. 08030611606)"
               value={formData.phone}
               onChange={handleChange}
+              maxLength={11}
+              pattern="0[0-9]{10}"
+              title="Enter 11 digits starting with 0 (08030611606)"
               required
-              className="border p-3 rounded-lg outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition"
+              className="border p-3 rounded-lg outline-none focus:ring-2 focus:ring-[#9333ea] focus:border-[#9333ea] transition"
             />
 
             <input
@@ -335,7 +316,7 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
               value={formData.email}
               onChange={handleChange}
               required
-              className="border p-3 rounded-lg sm:col-span-2 outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition"
+              className="border p-3 rounded-lg sm:col-span-2 outline-none focus:ring-2 focus:ring-[#9333ea] focus:border-[#9333ea] transition"
             />
 
             {/* ✅ FULL ADDRESS (replaces City + State) */}
@@ -346,14 +327,66 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
               onChange={handleChange}
               required
               rows={3}
-              className="border p-3 rounded-lg sm:col-span-2 outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition"
+              className="border p-3 rounded-lg sm:col-span-2 outline-none focus:ring-2 focus:ring-[#9333ea] focus:border-[#9333ea] transition"
             />
+
+            {authReady && !currentUser && (
+              <div className="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3">
+                <h3 className="font-semibold text-gray-800">Create your account password</h3>
+                <p className="text-sm text-gray-600">
+                  Choose a password you can remember. You'll use it to sign in and view your orders.
+                </p>
+                <div>
+                  <label htmlFor="folange-checkout-password" className="block text-sm font-medium mb-1">
+                    Password (minimum 8 characters)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id="folange-checkout-password"
+                      type={showPassword ? "text" : "password"}
+                      value={accountPassword}
+                      onChange={(e) => setAccountPassword(e.target.value)}
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                      className="min-w-0 flex-1 border p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#9333ea]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      className="border px-3 rounded-lg text-sm text-[#7e22ce]"
+                    >
+                      {showPassword ? "Hide" : "Show"}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="folange-checkout-confirm-password" className="block text-sm font-medium mb-1">
+                    Confirm password
+                  </label>
+                  <input
+                    id="folange-checkout-confirm-password"
+                    type={showPassword ? "text" : "password"}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                    className="w-full border p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#9333ea]"
+                  />
+                  {confirmPassword && accountPassword !== confirmPassword && (
+                    <p role="alert" className="text-red-600 text-sm mt-1">Passwords do not match.</p>
+                  )}
+                </div>
+              </div>
+            )}
 
             <div className="sm:col-span-2 mt-6">
               <button
                 type="submit"
-                className="w-full bg-purple-700 hover:bg-purple-800 text-white py-3 rounded-lg font-semibold transition"
-                disabled={saving || loadingProfile}
+                className="w-full bg-[#7e22ce] hover:bg-[#6b21a8] text-white py-3 rounded-lg font-semibold transition"
+                disabled={saving || loadingProfile || !authReady}
               >
                 {saving ? "Saving..." : "Save Shipping Address"}
               </button>
@@ -366,7 +399,7 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
       <CredentialsModal
         show={showCredentialsModal}
         email={newAccount?.email}
-        password={newAccount?.password}
+        password=""
         onClose={closeCredentialsModal}
         onContinue={handleContinueToCheckout}
       />
