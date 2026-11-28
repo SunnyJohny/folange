@@ -1,4 +1,11 @@
 
+
+
+
+
+
+
+
 // netlify/functions/paystack-create-dva.js
 const crypto = require("crypto");
  
@@ -1074,6 +1081,11 @@ exports.handler = async (event) => {
  
   }
  
+  // Bind the Paystack customer identity to the authenticated Firebase account.
+  if (normalizeEmail(decodedToken.email) !== email) {
+    return jsonResponse(403, { success: false, message: "Use the email address of your signed-in account for Paystack." });
+  }
+
   if (String(body?.store || "folange") !== "folange" ||
  
       String(body?.rootPath || "folange/main") !== "folange/main" ||
@@ -1279,6 +1291,8 @@ exports.handler = async (event) => {
       if (reusableDva) return;
  
       const value = docSnapshot.data() || {};
+      if (value.userId !== userId || value.active !== true || value.assigned !== true) return;
+
  
       const state = cleanString(
  
@@ -1376,6 +1390,57 @@ exports.handler = async (event) => {
  
   }
  
+  // Recover an existing live DVA when the assignment webhook was missed.
+  // Only a verified Firebase email can authorize direct account recovery.
+  if (!reusableDva && decodedToken.email_verified === true) {
+    try {
+      const lookup = await fetch(
+        `${PAYSTACK_BASE_URL}/customer/${encodeURIComponent(email)}`,
+        { headers: { Authorization: `Bearer ${secretKey}` }, signal: AbortSignal.timeout(8000) }
+      );
+      if (lookup.status !== 404) {
+        const result = await lookup.json();
+        if (!lookup.ok || result?.status !== true) {
+          throw new Error("Paystack customer lookup failed.");
+        }
+        const customer = result.data || {};
+        if (normalizeEmail(customer.email) !== email ||
+            (customer.domain && customer.domain !== "live")) {
+          return jsonResponse(409, { success: false, message: "Paystack customer identity does not match." });
+        }
+        const account = customer.dedicated_account;
+        if (account && account.active === true && account.assigned === true) {
+          if (account.currency !== "NGN" ||
+              cleanString(account.bank?.slug).toLowerCase() !== preferredBank.toLowerCase() ||
+              !/^\d{10}$/.test(cleanString(account.account_number)) ||
+              !cleanString(customer.customer_code) || !account.id ||
+              !cleanString(account.account_name) || !cleanString(account.bank?.name)) {
+            return jsonResponse(409, { success: false, message: "Existing Paystack account details require review." });
+          }
+          reusableDva = {
+            sourceAssignmentKey: null,
+            accountNumber: cleanString(account.account_number),
+            accountName: cleanString(account.account_name),
+            bankName: cleanString(account.bank.name),
+            bankSlug: cleanString(account.bank.slug),
+            currency: account.currency,
+            paystackCustomerId: customer.id ?? account.assignment?.assignee_id ?? null,
+            paystackCustomerCode: cleanString(customer.customer_code),
+            dedicatedAccountId: account.id,
+            active: true,
+          };
+          console.info("FOLANGE_DVA_RECOVERED_FROM_PAYSTACK", { orderId, assignmentKey });
+        }
+      }
+    } catch (error) {
+      console.warn("Folange Paystack recovery lookup failed:", error?.message);
+      return jsonResponse(502, { success: false, message: "Unable to verify the existing Paystack account. Please retry." });
+    }
+  }
+  if (!reusableDva && decodedToken.email_verified !== true) {
+    return jsonResponse(403, { success: false, message: "Verify your Firebase account email before requesting or recovering a Paystack virtual account." });
+  }
+
   if (reusableDva) {
  
     try {
@@ -1419,6 +1484,11 @@ exports.handler = async (event) => {
           paymentStatus !== "success";
  
         if (!activeUnpaid) return;
+        if (value.userId !== userId || value.orderId !== orderId || value.paymentMode !== paymentMode) {
+          const error = new Error("Another Paystack payment intent is still open. Resolve it before starting a different order or payment mode.");
+          error.statusCode = 409;
+          throw error;
+        }
  
         batch.set(
  
@@ -1463,6 +1533,12 @@ exports.handler = async (event) => {
         }
  
         const freshOrder = freshOrderSnapshot.data() || {};
+        if (roundAmount(getPaidTotalForMode(freshOrder, paymentMode)) !== paidTotalBefore ||
+            roundAmount(getObligationTotalForMode(freshOrder, paymentMode)) !== obligationTotal) {
+          const error = new Error("Order payment changed. Reload checkout before retrying.");
+          error.statusCode = 409;
+          throw error;
+        }
  
         const existingPayment = getPaymentForMode(freshOrder, paymentMode);
  
@@ -1896,6 +1972,11 @@ exports.handler = async (event) => {
       const activeUnpaid = ["pending", "assignment_pending", "assigned", "assignment_success"].includes(state) && paymentStatus !== "paid" && paymentStatus !== "success";
  
       if (!activeUnpaid) return;
+      if (value.userId !== userId || value.orderId !== orderId || value.paymentMode !== paymentMode) {
+        const error = new Error("Another Paystack payment intent is still open. Resolve it before starting a different order or payment mode.");
+        error.statusCode = 409;
+        throw error;
+      }
  
       batch.set(doc.ref, { status: "superseded", assignmentStatus: "superseded", supersededBy: assignmentKey, supersededAt: serverTimestamp, updatedAt: serverTimestamp }, { merge: true });
  
@@ -1909,7 +1990,7 @@ exports.handler = async (event) => {
  
     console.error("Could not supersede older Paystack payment intents:", error);
  
-    return jsonResponse(500, { success: false, message: "Unable to prepare a safe Paystack payment intent." });
+    return jsonResponse(error?.statusCode || 500, { success: false, message: error?.statusCode === 409 ? error.message : "Unable to prepare a safe Paystack payment intent." });
  
   }
  
@@ -1952,6 +2033,12 @@ exports.handler = async (event) => {
         const freshOrder =
  
           freshOrderSnapshot.data() || {};
+        if (roundAmount(getPaidTotalForMode(freshOrder, paymentMode)) !== paidTotalBefore ||
+            roundAmount(getObligationTotalForMode(freshOrder, paymentMode)) !== obligationTotal) {
+          const error = new Error("Order payment changed. Reload checkout before retrying.");
+          error.statusCode = 409;
+          throw error;
+        }
  
         const paymentPatch =
  
@@ -2615,34 +2702,19 @@ exports.handler = async (event) => {
  
     // ========================================================
  
-    await assignmentRef.set(
- 
-      {
- 
-        status:
- 
-          "assignment_pending",
- 
-        paystackMessage:
- 
-          paystackResponse?.message ||
- 
-          "Assign dedicated account in progress",
- 
-        updatedAt:
- 
-          adminSdk.firestore.FieldValue.serverTimestamp(),
- 
-      },
- 
-      {
- 
-        merge: true,
- 
-      }
- 
-    );
- 
+    const finalAssignmentStatus = await db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(assignmentRef);
+      const current = snapshot.data() || {};
+      const state = cleanString(current.status || current.assignmentStatus).toLowerCase();
+      if (!["pending", "assignment_pending"].includes(state)) return state;
+      transaction.set(assignmentRef, {
+        status: "assignment_pending",
+        paystackMessage: paystackResponse?.message || "Assign dedicated account in progress",
+        updatedAt: adminSdk.firestore.FieldValue.serverTimestamp(),
+      }, { merge: true });
+      return "assignment_pending";
+    });
+
     return jsonResponse(200, {
       environment: "live",
  
@@ -2650,9 +2722,7 @@ exports.handler = async (event) => {
  
       provider: "paystack",
  
-      status:
- 
-        "assignment_pending",
+      status: finalAssignmentStatus,
  
       message:
  
@@ -2769,7 +2839,5 @@ exports.handler = async (event) => {
   }
  
 };
- 
- 
  
  
