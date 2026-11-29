@@ -1,3 +1,17 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // netlify/functions/paystack-create-dva.js
 const crypto = require("crypto");
 
@@ -1018,6 +1032,60 @@ async function prepareBookingTransfer(args) {
   }
 }
 
+// Recover an existing booking payment; never create another Paystack charge.
+async function reconcileSavedBooking(event, body, secretKey) {
+  const adminSdk = initFirebaseAdminIfAvailable();
+  if (!adminSdk) return jsonResponse(503, { success: false, message: "Payment verification unavailable." });
+  const match = /^Bearer\s+(.+)$/i.exec(String(event.headers?.authorization || event.headers?.Authorization || ""));
+  if (!match) return jsonResponse(401, { success: false, message: "Sign in required." });
+  let auth;
+  try { auth = await adminSdk.auth().verifyIdToken(match[1]); }
+  catch (_) { return jsonResponse(401, { success: false, message: "Invalid session." }); }
+  const bookingId = cleanString(body.bookingId);
+  if (!/^[A-Za-z0-9]{20}$/.test(bookingId) || !auth.uid || auth.uid.includes("/")) return jsonResponse(400, { success: false, message: "Invalid booking." });
+  const db = adminSdk.firestore();
+  const bookingPath = `folange/main/users/${auth.uid}/bookings/${bookingId}`;
+  try {
+    const bookingRef = db.doc(bookingPath);
+    const snap = await bookingRef.get();
+    const booking = snap.data() || {};
+    if (!snap.exists || booking.storeId !== "folange" || booking.userId !== auth.uid || booking.bookingId !== bookingId || booking.bookingPath !== bookingPath || !auth.email || normalizeEmail(booking.customer?.email) !== normalizeEmail(auth.email)) return jsonResponse(404, { success: false, message: "Booking not found." });
+    const reference = cleanString(booking.bookingTransfer?.reference);
+    if (!/^FOLANGE-BKG-[a-f0-9]{32}$/.test(reference)) return jsonResponse(409, { success: false, message: "No saved transfer to verify." });
+    if (["paid", "review_required"].includes(booking.bookingTransfer.status)) return jsonResponse(200, { success: true, status: booking.bookingTransfer.status });
+    const assignmentRef = db.doc(`folange/main/paystackDvaAssignments/${reference}`);
+    const gate = await db.runTransaction(async tx => {
+      const aSnap = await tx.get(assignmentRef);
+      const fresh = await tx.get(bookingRef);
+      const a = aSnap.data() || {};
+      const current = fresh.data() || {};
+      if (!aSnap.exists || !fresh.exists || a.userId !== auth.uid || a.bookingId !== bookingId || a.bookingPath !== bookingPath || a.reference !== reference || a.provider !== "PAYSTACK_TRANSFER" || a.environment !== "live" || current.bookingTransfer?.reference !== reference || normalizeEmail(a.customer?.email) !== normalizeEmail(auth.email)) return "invalid";
+      if (["paid", "review_required"].includes(current.bookingTransfer.status)) return current.bookingTransfer.status;
+      if (!["pwt_preparing", "pwt_assigned", "pwt_unknown", "pwt_awaiting_webhook"].includes(a.status)) return "invalid";
+      const now = Date.now();
+      if (Number(a.lastRecoveryCheckMs || 0) + 30000 > now) return "throttled";
+      tx.update(assignmentRef, { lastRecoveryCheckMs: now });
+      return "verify";
+    });
+    if (gate === "invalid") return jsonResponse(409, { success: false, message: "Saved transfer requires review." });
+    if (gate !== "verify") return jsonResponse(200, { success: true, status: gate });
+    const res = await fetch(`${PAYSTACK_BASE_URL}/transaction/verify/${encodeURIComponent(reference)}`, { headers: { Authorization: `Bearer ${secretKey}`, Accept: "application/json" }, signal: AbortSignal.timeout(12000) });
+    const result = await res.json();
+    if (!res.ok || result?.status !== true || !result.data) return jsonResponse(502, { success: false, message: "Paystack verification temporarily unavailable." });
+    const data = result.data;
+    if (data.reference !== reference || data.domain !== "live") return jsonResponse(409, { success: false, message: "Paystack verification identity mismatch." });
+    if (data.status !== "success") return jsonResponse(200, { success: true, status: "pending" });
+    const { processBookingTransferSuccess } = require("./paystack-webhook.js");
+    const reconciled = await processBookingTransferSuccess(data, "paystack-verify-recovery");
+    console.info("FOLANGE_BOOKING_RECOVERY", { reference, handled: reconciled.handled, reason: reconciled.reason || null });
+    const updated = (await bookingRef.get()).data() || {};
+    return jsonResponse(200, { success: true, status: updated.bookingTransfer?.status || "pending", appointmentReviewRequired: updated.bookingStatus === "Payment Review" });
+  } catch (error) {
+    console.error("Folange booking recovery failed:", error?.message);
+    return jsonResponse(503, { success: false, message: "Unable to verify payment right now. Do not transfer again." });
+  }
+}
+
 exports.handler = async (event) => {
   // ==========================================================
 
@@ -1137,6 +1205,8 @@ exports.handler = async (event) => {
   // CUSTOMER DETAILS
 
   // ==========================================================
+
+  if (body?.action === "reconcile-booking") return reconcileSavedBooking(event, body, secretKey);
 
   const email = normalizeEmail(body?.email);
 
@@ -2888,3 +2958,7 @@ exports.handler = async (event) => {
     });
   }
 };
+
+
+
+

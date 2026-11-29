@@ -5,6 +5,16 @@
 
 
 
+
+
+
+
+
+
+
+
+
+
 // netlify/functions/paystack-webhook.js
 const crypto = require("crypto");
 const admin = require("firebase-admin");
@@ -670,7 +680,7 @@ const bookingTransferMinor = (value) => {
   return Number.isSafeInteger(minor) && Math.abs(value * 100 - minor) < 0.00001 ? minor : null;
 };
 
-async function processBookingTransferSuccess(data) {
+async function processBookingTransferSuccess(data, source = "paystack-webhook") {
   const reference = cleanString(data?.reference);
   const transactionId = cleanString(data?.id);
   const amountMinor = Number(data?.amount);
@@ -746,7 +756,7 @@ async function processBookingTransferSuccess(data) {
       "payment.provider": "PAYSTACK_TRANSFER", "payment.environment": "live", "payment.status": nextStatus, "payment.state": outstanding === 0 ? "paid" : "partial", "payment.amountPaid": paid / 100, "payment.outstanding": outstanding / 100,
       "payment.receivedAmount": (priorGross + amountMinor) / 100, "payment.chargesCollected": (priorFees + fee) / 100, "payment.paidAt": stamp, "payment.paystackTransactionId": transactionId, "payment.paystackTransactionReference": reference,
       "payment.accountNumber": cleanString(a.accountNumber || b.bookingTransfer.accountNumber) || null,
-      "payment.inflow": { source: "paystack-webhook", provider: "PAYSTACK_TRANSFER", paidTotal: paid / 100, amountPaid: paid / 100, outstanding: outstanding / 100, receivedAmount: amountMinor / 100, transactionId, transactionReference: reference },
+      "payment.inflow": { source, provider: "PAYSTACK_TRANSFER", paidTotal: paid / 100, amountPaid: paid / 100, outstanding: outstanding / 100, receivedAmount: amountMinor / 100, transactionId, transactionReference: reference },
       "bookingTransfer.status": "paid", "bookingTransfer.transactionId": transactionId, "bookingTransfer.paidAt": stamp, "checkoutState.pendingVA": false,
       "balancePayment.enabled": outstanding > 0 && slotConfirmed, "balancePayment.amount": outstanding / 100, "balancePayment.amountPaid": (balancePaid + (initial ? 0 : principal)) / 100,
       paymentHistory: admin.firestore.FieldValue.arrayUnion(history), updatedAt: stamp,
@@ -1570,6 +1580,9 @@ exports.handler = async (event) => {
     ignored: true,
   });
 };
+
+// Internal server-only entry point shared with authenticated recovery.
+exports.processBookingTransferSuccess = processBookingTransferSuccess;
 
 
 

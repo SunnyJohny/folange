@@ -1,4 +1,21 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from "react";
+﻿
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   FaShoppingCart,
   FaTruck,
@@ -5556,6 +5573,42 @@ function BookingCheckoutMode({ mode }) {
     "pending_bank_transfer",
     "awaiting_webhook",
   ].includes(activeTransfer?.status);
+  // Webhook is primary. Recover missed events on entry, then at most four
+  // further attempts per open checkout; server throttles across tabs.
+  useEffect(() => {
+    if (!uid || !activeBookingId || savedBooking?.userId !== uid || !transferPending || !activeTransfer?.reference) return undefined;
+    let disposed = false;
+    let timer;
+    let attempts = 0;
+    const recover = async () => {
+      if (disposed || attempts >= 5) return;
+      attempts += 1;
+      try {
+        const auth = getAuth(appFirestore.app).currentUser;
+        if (!auth || auth.uid !== uid) return;
+        const token = await auth.getIdToken();
+        if (disposed) return;
+        const response = await fetch("/.netlify/functions/paystack-create-dva", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ action: "reconcile-booking", bookingId: activeBookingId }),
+        });
+        const result = await response.json();
+        if (!disposed && response.ok && ["paid", "review_required"].includes(result.status)) {
+          const snap = await getDoc(doc(db, ...folangeUserPath(uid), "bookings", activeBookingId));
+          if (!disposed && snap.exists() && snap.data()?.userId === uid && getAuth(appFirestore.app).currentUser?.uid === uid) {
+            setSavedBooking({ ...snap.data(), bookingId: snap.id });
+            if (snap.data()?.bookingTransfer?.status === "paid") setSaveError("");
+            return;
+          }
+        }
+      } catch (e) { console.warn("Booking recovery check failed:", e?.message); }
+      if (!disposed && attempts < 5) timer = setTimeout(recover, 35000);
+    };
+    void recover();
+    return () => { disposed = true; clearTimeout(timer); };
+  }, [uid, activeBookingId, savedBooking?.userId, transferPending, activeTransfer?.reference]);
+
   useEffect(() => {
     if (
       !uid ||
@@ -6625,3 +6678,7 @@ function CheckoutPage() {
 }
 
 export default CheckoutPage;
+
+
+
+
