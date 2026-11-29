@@ -1,75 +1,78 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useMyContext } from "../Context/MyContext";
 import OrdersTable from "./OrdersTable";
+import BookingTable from "./BookingTable";
 import VisitorsTracker from "./visitorTracker";
 import InventoryPage from "./InventoryPage";
 import SalesPage from "./SalesPage";
 import UsersPage from "./UsersPage";
 import PaymentsPage from "./PaymentsPage";
-
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "../firebase";
 import { useLocation } from "react-router-dom";
-
 const Dashboard = () => {
-  const { currentUser, orders } = useMyContext();
+  const {
+    currentUser, orders, bookings = [], bookingsLoading, bookingsLoaded,
+    bookingsError, refreshBookings, refreshAdminBookings, loadingUser,
+  } = useMyContext();
   const location = useLocation();
-
   const [showOrdersModal, setShowOrdersModal] = useState(false);
+  const [showBookingsModal, setShowBookingsModal] = useState(false);
   const [showVisitorsModal, setShowVisitorsModal] = useState(false);
   const [showInventoryModal, setShowInventoryModal] = useState(false);
   const [showSalesModal, setShowSalesModal] = useState(false);
   const [showUsersModal, setShowUsersModal] = useState(false);
   const [showPaymentsModal, setShowPaymentsModal] = useState(false);
-
   const [totalVisitors, setTotalVisitors] = useState(0);
   const [totalProducts, setTotalProducts] = useState(0);
   const [totalUsers, setTotalUsers] = useState(0);
-
   const userName = currentUser?.name || "Guest User";
   const userRole = currentUser?.role || "Regular User";
   const userID = currentUser?.uid ? currentUser.uid.substring(0, 6) : "----";
-
   /* ---------------- FETCH NON-ORDER STATS ---------------- */
   useEffect(() => {
     const fetchStats = async () => {
       try {
         const visitorsSnap = await getDocs(collection(db, "visitors"));
         setTotalVisitors(visitorsSnap.size);
-
         const productsSnap = await getDocs(collection(db, "dishes"));
         setTotalProducts(productsSnap.size);
-
         const usersSnap = await getDocs(collection(db, "users"));
         setTotalUsers(usersSnap.size);
       } catch (err) {
         console.error("Error fetching stats:", err);
       }
     };
-
     fetchStats();
   }, []);
-
+  /* ---------------- BOOKING-BASED CALCULATIONS ---------------- */
+  const isAdmin = ["admin", "superadmin"].includes(currentUser?.role);
+  const refreshBookingRecords = isAdmin ? refreshAdminBookings : refreshBookings;
+  // Fetch once on dashboard entry, sharing the context cache and in-flight request.
+  // BookingTable also uses this cache when its modal opens.
+  useEffect(() => {
+    if (loadingUser || !currentUser?.uid || typeof refreshBookingRecords !== "function") return;
+    void refreshBookingRecords(false);
+  }, [currentUser?.uid, loadingUser, refreshBookingRecords]);
+  const visibleBookings = !currentUser?.uid || loadingUser ? [] : (Array.isArray(bookings) ? bookings : []).filter((booking) =>
+    booking.storeId === "folange" && (isAdmin || booking.userId === currentUser.uid)
+  );
+  const bookingCount = !currentUser?.uid ? 0 : bookingsLoading && !bookingsLoaded ? "Loading…" : bookingsError && !bookingsLoaded ? "Unavailable" : bookingsLoaded ? visibleBookings.length : "—";
   /* ---------------- ORDER-BASED CALCULATIONS ---------------- */
-
   // 🔹 Total sales (ALL orders, paid + pending)
   const totalSales = (orders || []).reduce(
     (sum, o) => sum + (Number(o.totalAmount) || 0),
     0
   );
-
   // ✅ Payments Received (ONLY PAID / SUCCESS)
   const totalPaymentsReceived = (orders || [])
     .filter((o) => o.payment?.status === "Paid" || o.payment?.status === "Success")
     .reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
-
   // 🔹 Customer personal transactions
   const myTransactions = (orders || [])
     .filter((o) => o.userId === currentUser?.uid)
     .reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
-
   /* ---------------- DASHBOARD CARDS ---------------- */
-
   const adminCards = [
     {
       title: "Total Products / Inventory",
@@ -82,6 +85,12 @@ const Dashboard = () => {
       color: "border-t-[#8A6517]",
       total: (orders || []).length,
       isOrders: true,
+    },
+    {
+      title: "Bookings / Appointments",
+      color: "border-t-[#B08D45]",
+      total: bookingCount,
+      isBookings: true,
     },
     {
       title: "Visitors",
@@ -102,7 +111,6 @@ const Dashboard = () => {
       isUsers: true,
     },
   ];
-
   const customerCards = [
     {
       title: "My Orders",
@@ -111,35 +119,39 @@ const Dashboard = () => {
       isOrders: true,
     },
     {
+      title: "My Bookings",
+      color: "border-t-[#B08D45]",
+      total: bookingCount,
+      isBookings: true,
+    },
+    {
       title: "My Transactions (₦)",
       color: "border-t-[#8A6517]",
       total: myTransactions,
       isOrders: true,
     },
   ];
-
   // ✅ Close everything (memoized so effects can use it safely)
   const closeAllModals = useCallback(() => {
     setShowOrdersModal(false);
+    setShowBookingsModal(false);
     setShowVisitorsModal(false);
     setShowInventoryModal(false);
     setShowSalesModal(false);
     setShowUsersModal(false);
     setShowPaymentsModal(false);
-
     try {
       document.body.style.overflow = "";
     } catch {}
   }, []);
-
   const isAnyModalOpen =
     showOrdersModal ||
+    showBookingsModal ||
     showVisitorsModal ||
     showInventoryModal ||
     showSalesModal ||
     showUsersModal ||
     showPaymentsModal;
-
   // ✅ LOCK BACKGROUND SCROLL WHEN ANY MODAL IS OPEN
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -152,7 +164,6 @@ const Dashboard = () => {
       document.body.style.overflow = prev || "";
     };
   }, [isAnyModalOpen]);
-
   // ✅ IMPORTANT: Listen for the global event dispatched from OrdersTable
   // This lets OrdersTable close the Dashboard modal shell reliably.
   useEffect(() => {
@@ -160,19 +171,17 @@ const Dashboard = () => {
     window.addEventListener("close-all-dashboard-modals", handler);
     return () => window.removeEventListener("close-all-dashboard-modals", handler);
   }, [closeAllModals]);
-
   // ✅ Close all modals when route changes
   useEffect(() => {
     closeAllModals();
   }, [location.pathname, location.search, closeAllModals]);
-
   const handleCardClick = (card) => {
     // ✅ ensure only ONE modal opens
     closeAllModals();
-
     // ✅ open the selected modal next tick (avoids overlap/race on some browsers)
     setTimeout(() => {
       if (card.isOrders) setShowOrdersModal(true);
+      else if (card.isBookings) setShowBookingsModal(true);
       else if (card.isVisitors) setShowVisitorsModal(true);
       else if (card.isInventory) setShowInventoryModal(true);
       else if (card.isSales) setShowSalesModal(true);
@@ -180,10 +189,8 @@ const Dashboard = () => {
       else if (card.isPayments) setShowPaymentsModal(true);
     }, 0);
   };
-
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#FFFCF7] p-4 text-[#3F3528] sm:p-6 md:p-10">
-
       {/* ✅ When a card is selected, hide dashboard content */}
       {!isAnyModalOpen && (
         <div className="relative z-10">
@@ -200,32 +207,26 @@ const Dashboard = () => {
             <h1 className="mt-1 text-3xl font-semibold text-[#3F3528]">Dashboard</h1>
             <p className="mt-2 text-sm text-[#7D7262]">Beauty · Wellness · Spa · Education</p>
           </div>
-
           {/* PROFILE */}
           <div className="relative mx-auto mb-8 w-full max-w-md overflow-hidden rounded-lg border border-[#E7D8B8] bg-white shadow-[0_12px_35px_rgba(99,76,34,0.09)]">
             <div className="h-2 bg-[#D4AF37]" />
-
             <div className="relative flex flex-col items-center px-6 py-6">
               <div className="flex h-16 w-16 items-center justify-center rounded-full border border-[#E7D8B8] bg-[#F3E9D7] text-2xl font-semibold text-[#8A6517]">
                 {userName.charAt(0).toUpperCase()}
               </div>
-
               <div className="mt-4 text-center">
                 <p className="mb-1 text-xl font-semibold text-[#3F3528]">
                   {userName}
                 </p>
-
                 <span className="inline-flex rounded-full bg-[#F3E9D7] px-3 py-1 text-xs font-semibold uppercase tracking-wide text-[#8A6517]">
                   {userRole}
                 </span>
-
                 <p className="mt-3 text-sm text-[#7D7262]">
                   User ID: {userID}...
                 </p>
               </div>
             </div>
           </div>
-
           {/* SUMMARY STRIP */}
           <div className="mx-auto mb-8 grid max-w-5xl grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-lg border border-[#E7D8B8] bg-white p-4 text-center shadow-sm">
@@ -236,7 +237,6 @@ const Dashboard = () => {
                 ₦{Number(totalSales || 0).toLocaleString()}
               </p>
             </div>
-
             <div className="rounded-lg border border-[#E7D8B8] bg-white p-4 text-center shadow-sm">
               <p className="text-xs font-semibold uppercase tracking-wide text-[#7D7262]">
                 Payments Received
@@ -245,7 +245,6 @@ const Dashboard = () => {
                 ₦{Number(totalPaymentsReceived || 0).toLocaleString()}
               </p>
             </div>
-
             <div className="rounded-lg border border-[#E7D8B8] bg-white p-4 text-center shadow-sm">
               <p className="text-xs font-semibold uppercase tracking-wide text-[#7D7262]">
                 Active Role
@@ -255,10 +254,9 @@ const Dashboard = () => {
               </p>
             </div>
           </div>
-
           {/* CARDS */}
           <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-            {(userRole === "admin" ? adminCards : customerCards).map((card) => (
+            {(isAdmin ? adminCards : customerCards).map((card) => (
               <div
                 key={card.title}
                 role="button"
@@ -273,9 +271,7 @@ const Dashboard = () => {
                   <p className="text-base font-semibold leading-snug sm:text-lg">
                     {card.title}
                   </p>
-
                   <div className="mt-4 h-px w-10 bg-[#D4AF37] transition-all duration-300 group-hover:w-16" />
-
                   <p className="mt-4 text-3xl font-semibold text-[#8A6517]">
                     {typeof card.total === "number"
                       ? card.title.includes("(₦)") || card.title.includes("Transactions")
@@ -289,38 +285,37 @@ const Dashboard = () => {
           </div>
         </div>
       )}
-
       {/* MODALS */}
       {showOrdersModal && (
         <Modal close={() => setShowOrdersModal(false)} title="Orders / Sales">
           <OrdersTable onClose={() => setShowOrdersModal(false)} />
         </Modal>
       )}
-
+      {showBookingsModal && (
+        <Modal close={() => setShowBookingsModal(false)} title={isAdmin ? "Bookings / Appointments" : "My Bookings"}>
+          <BookingTable onClose={() => setShowBookingsModal(false)} />
+        </Modal>
+      )}
       {showVisitorsModal && (
         <Modal close={() => setShowVisitorsModal(false)} title="Visitors">
           <VisitorsTracker />
         </Modal>
       )}
-
       {showInventoryModal && (
         <Modal close={() => setShowInventoryModal(false)} title="Inventory">
           <InventoryPage />
         </Modal>
       )}
-
       {showSalesModal && (
         <Modal close={() => setShowSalesModal(false)} title="Sales">
           <SalesPage />
         </Modal>
       )}
-
       {showUsersModal && (
         <Modal close={() => setShowUsersModal(false)} title="Users">
           <UsersPage />
         </Modal>
       )}
-
       {showPaymentsModal && (
         <Modal close={() => setShowPaymentsModal(false)} title="Payments">
           <PaymentsPage />
@@ -329,7 +324,6 @@ const Dashboard = () => {
     </div>
   );
 };
-
 /* ---------------- REUSABLE MODAL ---------------- */
 const Modal = ({ close, children, title = "Folange Dashboard" }) => (
   <div
@@ -347,13 +341,11 @@ const Modal = ({ close, children, title = "Folange Dashboard" }) => (
           <p className="text-[10px] font-semibold uppercase tracking-[0.25em] text-[#8A6517]">
             Folange Beauty Lounge
           </p>
-
           <h2 className="mt-1 text-xl font-semibold sm:text-2xl">
             {title}
           </h2>
         </div>
       </div>
-
       <button
         type="button"
         onClick={close}
@@ -362,12 +354,10 @@ const Modal = ({ close, children, title = "Folange Dashboard" }) => (
       >
         ✕
       </button>
-
       <div className="flex-1 overflow-y-auto bg-[#FFFCF7] px-4 pb-6 pt-5 sm:px-6">
         {children}
       </div>
     </div>
   </div>
 );
-
 export default Dashboard;

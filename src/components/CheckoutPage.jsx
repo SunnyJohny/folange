@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+﻿import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   FaShoppingCart,
   FaTruck,
@@ -62,8 +62,11 @@ const pollCheckoutDocument = ({ ref, intervalMs, onData, onError }) => {
       if (!disposed) await onData(snap);
     } catch (error) {
       if (!disposed) {
-        try { await onError(error); }
-        catch (callbackError) { console.error("Checkout poll error handler failed:", callbackError); }
+        try {
+          await onError(error);
+        } catch (callbackError) {
+          console.error("Checkout poll error handler failed:", callbackError);
+        }
       }
     } finally {
       inFlight = false;
@@ -110,18 +113,22 @@ const PAYSTACK_VAT_CAP = 300;
 // Global checkout controls. Firestore rules must allow checkout users to read
 // folange/main/settings/checkoutPaymentMethods; only trusted FOLANGE admins may write it.
 // Missing fields preserve the existing enabled state; explicit false disables.
-const CHECKOUT_PAYMENT_SETTINGS_PATH = folangeDocumentPath("settings", "checkoutPaymentMethods").join("/");
+const CHECKOUT_PAYMENT_SETTINGS_PATH = folangeDocumentPath(
+  "settings",
+  "checkoutPaymentMethods",
+).join("/");
 const normalizeCheckoutPaymentMethods = (data = {}) => ({
   PAYSTACK_DVA: data?.methods?.PAYSTACK_DVA !== false,
-  UBA_VAS: data?.methods?.UBA_VAS !== false,
+  UBA_VAS: false, // Historical reconciliation only; no new UBA payments.
 });
-
 
 const getFolangeOrderPath = (uid, orderId) =>
   folangeUserOrderPath(uid, orderId).join("/");
 
 const normalizeFolangeOrderPath = (value = "") => {
-  const path = String(value || "").trim().replace(/^\/+|\/+$/g, "");
+  const path = String(value || "")
+    .trim()
+    .replace(/^\/+|\/+$/g, "");
   return isFolangeOrderPath(path) ? path : "";
 };
 
@@ -132,7 +139,8 @@ const VA_EXPIRY_MINUTES = 60; // 60 minutes = 1 hour
 const USE_STATIC_VA_FOR_TEST = true;
 
 // ✅ local persistence key (per user)
-const getPendingCheckoutCacheKey = (uid) => `folange_pending_checkout_va_${uid}`;
+const getPendingCheckoutCacheKey = (uid) =>
+  `folange_pending_checkout_va_${uid}`;
 
 // ✅ local persistence key for last payment result (success/failure)
 // This lets the customer close the site, make a transfer, reload later,
@@ -170,7 +178,10 @@ const ensureBvnForUser = async (userId, shippingAddress = {}) => {
 
   // Never fabricate an identity number for live payment onboarding.
   // If the payment provider requires a BVN, collect a genuine one through its approved secure process.
-  if (isValidLocalPhone(address.phone) && address.phone !== String(shippingAddress?.phone || "")) {
+  if (
+    isValidLocalPhone(address.phone) &&
+    address.phone !== String(shippingAddress?.phone || "")
+  ) {
     addressPatch.phone = address.phone;
   }
   const updatedAddress = { ...address, ...addressPatch };
@@ -183,7 +194,10 @@ const ensureBvnForUser = async (userId, shippingAddress = {}) => {
       { merge: true },
     );
   } catch (e) {
-    console.warn("ensureBvnForUser: could not save address updates to Firestore:", e?.message || e);
+    console.warn(
+      "ensureBvnForUser: could not save address updates to Firestore:",
+      e?.message || e,
+    );
   }
   return updatedAddress;
 };
@@ -376,7 +390,7 @@ const getSafeOrderImage = (imageValue) => {
   return image;
 };
 
-const CheckoutPage = () => {
+const ProductCheckoutPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -399,8 +413,11 @@ const CheckoutPage = () => {
 
   // Match OrdersTable's administrator access check.
   const isAdmin = Boolean(
-    contextIsAdmin === true || currentUser?.isAdmin === true ||
-    String(currentUser?.role || "").trim().toLowerCase() === "admin"
+    contextIsAdmin === true ||
+    currentUser?.isAdmin === true ||
+    String(currentUser?.role || "")
+      .trim()
+      .toLowerCase() === "admin",
   );
   const [paymentMethods, setPaymentMethods] = useState(
     normalizeCheckoutPaymentMethods(),
@@ -425,14 +442,18 @@ const CheckoutPage = () => {
       },
       onError: (error) => {
         setPaymentMethodsLoaded(false);
-        setPaymentMethodsError("Unable to load payment options. Please reload or contact support.");
+        setPaymentMethodsError(
+          "Unable to load payment options. Please reload or contact support.",
+        );
         console.error("Checkout payment settings failed:", error);
       },
     });
   }, [currentUser?.uid]);
 
   const isPaymentMethodAvailable = (provider) =>
-    paymentMethodsLoaded && !paymentMethodsError && paymentMethods[provider] === true;
+    paymentMethodsLoaded &&
+    !paymentMethodsError &&
+    paymentMethods[provider] === true;
 
   const requirePaymentMethodAvailable = async (provider) => {
     if (!isPaymentMethodAvailable(provider)) {
@@ -442,13 +463,22 @@ const CheckoutPage = () => {
     const snap = await getDoc(doc(db, CHECKOUT_PAYMENT_SETTINGS_PATH));
     const latest = normalizeCheckoutPaymentMethods(snap.data() || {});
     setPaymentMethods(latest);
-    if (!latest[provider]) throw new Error("This payment method has been disabled by the administrator.");
+    if (!latest[provider])
+      throw new Error(
+        "This payment method has been disabled by the administrator.",
+      );
   };
 
   const togglePaymentMethod = async (provider) => {
-    if (!isAdmin || !currentUser?.uid || !paymentMethodsLoaded ||
-        paymentMethodsError || paymentSettingsSaveRef.current ||
-        !["PAYSTACK_DVA", "UBA_VAS"].includes(provider)) return;
+    if (
+      !isAdmin ||
+      !currentUser?.uid ||
+      !paymentMethodsLoaded ||
+      paymentMethodsError ||
+      paymentSettingsSaveRef.current ||
+      provider !== "PAYSTACK_DVA"
+    )
+      return;
     paymentSettingsSaveRef.current = true;
     setSavingPaymentMethod(provider);
     try {
@@ -456,17 +486,23 @@ const CheckoutPage = () => {
       const committed = await runTransaction(db, async (transaction) => {
         const snap = await transaction.get(ref);
         const latest = normalizeCheckoutPaymentMethods(snap.data() || {});
-        transaction.set(ref, {
-          methods: { [provider]: !latest[provider] },
-          updatedBy: currentUser.uid,
-          updatedAt: serverTimestamp(),
-        }, { merge: true });
+        transaction.set(
+          ref,
+          {
+            methods: { [provider]: !latest[provider] },
+            updatedBy: currentUser.uid,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        );
         return { ...latest, [provider]: !latest[provider] };
       });
       setPaymentMethods(committed);
     } catch (error) {
       console.error("Payment method update failed:", error);
-      toast.error("Unable to save payment option. Check administrator permissions and try again.");
+      toast.error(
+        "Unable to save payment option. Check administrator permissions and try again.",
+      );
     } finally {
       paymentSettingsSaveRef.current = false;
       setSavingPaymentMethod("");
@@ -526,7 +562,9 @@ const CheckoutPage = () => {
   const normalizeOrderPath = normalizeFolangeOrderPath;
 
   const getUserIdFromOrderPath = (value = "") => {
-    const match = normalizeOrderPath(value).match(/^folange\/main\/users\/([^/]+)\/orders\/[^/]+$/);
+    const match = normalizeOrderPath(value).match(
+      /^folange\/main\/users\/([^/]+)\/orders\/[^/]+$/,
+    );
     return match?.[1] || "";
   };
 
@@ -904,9 +942,7 @@ const CheckoutPage = () => {
           paymentObject?.paystack?.bankName ||
           "Paystack",
         bankSlug:
-          paymentObject?.bankSlug ||
-          paymentObject?.paystack?.bankSlug ||
-          "",
+          paymentObject?.bankSlug || paymentObject?.paystack?.bankSlug || "",
         type: "PAYSTACK DVA",
         provider: "PAYSTACK_DVA",
         createdAt:
@@ -958,8 +994,7 @@ const CheckoutPage = () => {
 
       return {
         vNUBAN,
-        accountName:
-          balPay?.vaAccountName || balPay?.accountName || "Customer",
+        accountName: balPay?.vaAccountName || balPay?.accountName || "Customer",
         bankName: "UBA",
         type: balPay?.vaType || balPay?.type || "DYNAMIC",
         provider: "UBA_VAS",
@@ -989,14 +1024,9 @@ const CheckoutPage = () => {
 
     return {
       vNUBAN,
-      accountName:
-        pay?.vaAccountName || raw?.vaAccountName || "Customer",
+      accountName: pay?.vaAccountName || raw?.vaAccountName || "Customer",
       bankName: "UBA",
-      type:
-        pay?.vaType ||
-        raw?.vaType ||
-        raw?.vaRequestedType ||
-        "DYNAMIC",
+      type: pay?.vaType || raw?.vaType || raw?.vaRequestedType || "DYNAMIC",
       provider: "UBA_VAS",
       createdAt: pay?.vaCreatedAt || raw?.vaCreatedAt || null,
       expireAt: pay?.vaExpireAt || raw?.vaExpireAt || null,
@@ -1017,7 +1047,9 @@ const CheckoutPage = () => {
               currentUser.uid,
               data.shippingAddress,
             );
-            setShippingAddress(normalizeCheckoutShippingAddress(ensuredAddress));
+            setShippingAddress(
+              normalizeCheckoutShippingAddress(ensuredAddress),
+            );
 
             // ✅ Only auto-jump to review if we are not restoring a pending VA session
             if (
@@ -1080,7 +1112,10 @@ const CheckoutPage = () => {
           return;
         }
 
-        const orderRef = doc(db, ...folangeUserOrderPath(uid, orderIdToRestore));
+        const orderRef = doc(
+          db,
+          ...folangeUserOrderPath(uid, orderIdToRestore),
+        );
         const orderSnap = await getDoc(orderRef);
 
         if (!orderSnap.exists()) {
@@ -1150,7 +1185,8 @@ const CheckoutPage = () => {
           persistPendingCheckoutCache({
             orderId: orderIdToRestore,
             orderPath:
-              normalizeFolangeOrderPath(order?.orderPath) || getFolangeOrderPath(uid, orderIdToRestore),
+              normalizeFolangeOrderPath(order?.orderPath) ||
+              getFolangeOrderPath(uid, orderIdToRestore),
             mode: "order",
           });
         } else {
@@ -1164,7 +1200,8 @@ const CheckoutPage = () => {
           persistPendingCheckoutCache({
             orderId: orderIdToRestore,
             orderPath:
-              normalizeFolangeOrderPath(order?.orderPath) || getFolangeOrderPath(uid, orderIdToRestore),
+              normalizeFolangeOrderPath(order?.orderPath) ||
+              getFolangeOrderPath(uid, orderIdToRestore),
             mode: "order",
           });
         }
@@ -1186,7 +1223,10 @@ const CheckoutPage = () => {
 
     (async () => {
       try {
-        const orderRef = doc(db, ...folangeUserOrderPath(shipmentOrderOwnerId, shipmentOrderId));
+        const orderRef = doc(
+          db,
+          ...folangeUserOrderPath(shipmentOrderOwnerId, shipmentOrderId),
+        );
         const snap = await getDoc(orderRef);
         if (!snap.exists()) {
           toast.error("Shipment order not found");
@@ -1204,7 +1244,10 @@ const CheckoutPage = () => {
             getFolangeOrderPath(shipmentOrderOwnerId, shipmentOrderId),
         };
         setShipmentOrderDoc(composed);
-        if (data?.shippingAddress) setShippingAddress(normalizeCheckoutShippingAddress(data.shippingAddress));
+        if (data?.shippingAddress)
+          setShippingAddress(
+            normalizeCheckoutShippingAddress(data.shippingAddress),
+          );
 
         const feeFromOrder = Number(
           data?.shipmentPayment?.amount ??
@@ -1269,7 +1312,10 @@ const CheckoutPage = () => {
 
     (async () => {
       try {
-        const orderRef = doc(db, ...folangeUserOrderPath(balanceOrderOwnerId, balanceOrderId));
+        const orderRef = doc(
+          db,
+          ...folangeUserOrderPath(balanceOrderOwnerId, balanceOrderId),
+        );
         const snap = await getDoc(orderRef);
         if (!snap.exists()) {
           toast.error("Balance order not found");
@@ -1287,7 +1333,10 @@ const CheckoutPage = () => {
             getFolangeOrderPath(balanceOrderOwnerId, balanceOrderId),
         };
         setBalanceOrderDoc(composed);
-        if (data?.shippingAddress) setShippingAddress(normalizeCheckoutShippingAddress(data.shippingAddress));
+        if (data?.shippingAddress)
+          setShippingAddress(
+            normalizeCheckoutShippingAddress(data.shippingAddress),
+          );
 
         const fromDoc = Number(
           data?.balancePayment?.outstanding ??
@@ -1367,7 +1416,10 @@ const CheckoutPage = () => {
 
     (async () => {
       try {
-        const ref = doc(db, ...folangeUserOrderPath(currentUser.uid, orderIdForNotes));
+        const ref = doc(
+          db,
+          ...folangeUserOrderPath(currentUser.uid, orderIdForNotes),
+        );
         const snap = await getDoc(ref);
         if (!snap.exists()) {
           setNoteLocked(false);
@@ -1408,10 +1460,17 @@ const CheckoutPage = () => {
     const snap = await getDoc(doc(db, ...folangeUserPath(signedInUser.uid)));
     const saved = snap.data()?.shippingAddress;
     const normalized = normalizeCheckoutShippingAddress(saved);
-    if (!normalized?.firstName || !normalized?.lastName || !normalized?.email ||
-        !isValidLocalPhone(normalized.phone) || !getReadableShippingAddress(normalized)) {
+    if (
+      !normalized?.firstName ||
+      !normalized?.lastName ||
+      !normalized?.email ||
+      !isValidLocalPhone(normalized.phone) ||
+      !getReadableShippingAddress(normalized)
+    ) {
       setCurrentStep("shipping");
-      throw new Error("Shipping address was not saved correctly. Please check your details.");
+      throw new Error(
+        "Shipping address was not saved correctly. Please check your details.",
+      );
     }
     setShippingAddress(normalized);
     setPaystackTransition(null);
@@ -1446,7 +1505,10 @@ const CheckoutPage = () => {
   ]);
 
   const payableVatAmount = useMemo(
-    () => isShipmentMode ? 0 : calcVat(isBalanceMode ? payableBaseAmount : cartTotalAmount),
+    () =>
+      isShipmentMode
+        ? 0
+        : calcVat(isBalanceMode ? payableBaseAmount : cartTotalAmount),
     [isShipmentMode, isBalanceMode, payableBaseAmount, cartTotalAmount],
   );
 
@@ -1597,8 +1659,12 @@ const CheckoutPage = () => {
     const payableBaseCalc = totalAmountCalc + shipmentFeeCalc;
     const resolvedVatRate = Number(vatRate);
     const resolvedVatCap = Number(vatCap);
-    const safeVatRate = Number.isFinite(resolvedVatRate) ? resolvedVatRate : VAT_RATE;
-    const safeVatCap = Number.isFinite(resolvedVatCap) ? resolvedVatCap : VAT_CAP;
+    const safeVatRate = Number.isFinite(resolvedVatRate)
+      ? resolvedVatRate
+      : VAT_RATE;
+    const safeVatCap = Number.isFinite(resolvedVatCap)
+      ? resolvedVatCap
+      : VAT_CAP;
     const vatAmountCalc = Math.round(
       Math.min(totalAmountCalc * safeVatRate, safeVatCap),
     );
@@ -1733,9 +1799,13 @@ const CheckoutPage = () => {
     customerReferenceOverride,
     opts = {},
   ) => {
-    const addr = normalizeCheckoutShippingAddress(addressOverride || shippingAddress || {});
+    const addr = normalizeCheckoutShippingAddress(
+      addressOverride || shippingAddress || {},
+    );
     if (!isValidLocalPhone(addr.phone)) {
-      throw new Error("Enter an 11-digit shipping phone number starting with 0, e.g. 08034567890.");
+      throw new Error(
+        "Enter an 11-digit shipping phone number starting with 0, e.g. 08034567890.",
+      );
     }
     const bvn = addr.bvn || "";
 
@@ -2313,7 +2383,16 @@ const CheckoutPage = () => {
   const normalizePaymentMode = (mode) =>
     mode === "shipment" ? "shipment" : mode === "balance" ? "balance" : "order";
 
-  const openThankYouModal = ({ amount, mode, orderId, provider = "", partial = false, outstanding = 0, orderPath = "", userId = "" }) => {
+  const openThankYouModal = ({
+    amount,
+    mode,
+    orderId,
+    provider = "",
+    partial = false,
+    outstanding = 0,
+    orderPath = "",
+    userId = "",
+  }) => {
     const normalizedMode = normalizePaymentMode(mode);
     const normalizedOrderId = String(orderId || "").trim();
     const normalizedAmount = Number(amount) || 0;
@@ -2371,13 +2450,18 @@ const CheckoutPage = () => {
         mode,
         orderId: thankYouData.orderId,
         amount: String(thankYouData.outstanding || 0),
-        ...(normalizeFolangeOrderPath(thankYouData.orderPath) ? { orderPath: normalizeFolangeOrderPath(thankYouData.orderPath) } : {}),
+        ...(normalizeFolangeOrderPath(thankYouData.orderPath)
+          ? { orderPath: normalizeFolangeOrderPath(thankYouData.orderPath) }
+          : {}),
         ...(thankYouData.userId ? { userId: thankYouData.userId } : {}),
       });
       setCurrentStep("payment");
-      navigate({ pathname: location.pathname, search: `?${params.toString()}` }, {
-        state: { ...thankYouData, mode, amount: thankYouData.outstanding },
-      });
+      navigate(
+        { pathname: location.pathname, search: `?${params.toString()}` },
+        {
+          state: { ...thankYouData, mode, amount: thankYouData.outstanding },
+        },
+      );
       return;
     }
 
@@ -2487,15 +2571,28 @@ const CheckoutPage = () => {
       .map((value) => Number(value || 0))
       .filter((value) => Number.isFinite(value) && value > 0);
 
-    const obligationTotal = mode === "shipment"
-      ? Math.max(0, Number(parent?.amount ?? parent?.baseAmount ?? order?.shipment?.fee ?? order?.shipmentFee ?? 0) || 0)
-      : obligationCandidates.length ? Math.max(...obligationCandidates) : 0;
+    const obligationTotal =
+      mode === "shipment"
+        ? Math.max(
+            0,
+            Number(
+              parent?.amount ??
+                parent?.baseAmount ??
+                order?.shipment?.fee ??
+                order?.shipmentFee ??
+                0,
+            ) || 0,
+          )
+        : obligationCandidates.length
+          ? Math.max(...obligationCandidates)
+          : 0;
 
-    const outstanding = mode === "shipment"
-      ? Math.max(0, obligationTotal - paidTotal)
-      : outstandingCandidates.length
-        ? Math.min(...outstandingCandidates)
-        : Math.max(0, obligationTotal - paidTotal);
+    const outstanding =
+      mode === "shipment"
+        ? Math.max(0, obligationTotal - paidTotal)
+        : outstandingCandidates.length
+          ? Math.min(...outstandingCandidates)
+          : Math.max(0, obligationTotal - paidTotal);
 
     const state = String(
       payment?.state ||
@@ -2512,13 +2609,11 @@ const CheckoutPage = () => {
     const hasVerifiedPaystackInflow =
       provider === "PAYSTACK_DVA" &&
       paidTotal > 0 &&
-      (
-        String(inflow?.provider || "").toUpperCase() === "PAYSTACK_DVA" ||
+      (String(inflow?.provider || "").toUpperCase() === "PAYSTACK_DVA" ||
         String(inflow?.source || "").toLowerCase() === "paystack-webhook" ||
         !!inflow?.transactionReference ||
         !!inflow?.transactionId ||
-        !!payment?.paystackVerified
-      );
+        !!payment?.paystackVerified);
 
     const fullyPaid =
       state === "paid" ||
@@ -2629,8 +2724,14 @@ const CheckoutPage = () => {
       provider: "PAYSTACK_DVA",
       partial: true,
       outstanding: info.outstanding,
-      userId: order?.userId || (mode === "shipment" ? shipmentOrderOwnerId :
-        mode === "balance" ? balanceOrderOwnerId : currentUser?.uid) || "",
+      userId:
+        order?.userId ||
+        (mode === "shipment"
+          ? shipmentOrderOwnerId
+          : mode === "balance"
+            ? balanceOrderOwnerId
+            : currentUser?.uid) ||
+        "",
       orderPath: normalizeFolangeOrderPath(order?.orderPath) || "",
     });
 
@@ -2671,15 +2772,15 @@ const CheckoutPage = () => {
 
       const order = snap.data() || {};
       const orderPath =
-        normalizeFolangeOrderPath(order?.orderPath) || getFolangeOrderPath(uid, orderIdToCheck);
+        normalizeFolangeOrderPath(order?.orderPath) ||
+        getFolangeOrderPath(uid, orderIdToCheck);
 
       const mode = isBalanceMode
         ? "balance"
         : isShipmentMode
           ? "shipment"
           : "order";
-      const selectedPayment =
-        getPaystackPaymentFromOrder(order, mode);
+      const selectedPayment = getPaystackPaymentFromOrder(order, mode);
       const selectedProvider = String(
         selectedPayment?.provider || activePaymentProvider || "",
       ).toUpperCase();
@@ -2698,7 +2799,8 @@ const CheckoutPage = () => {
         if (!handled) {
           setPaystackTransition({
             status: "waiting",
-            message: "Paystack has not confirmed this transfer yet. Your account remains open; confirmation will appear here when received.",
+            message:
+              "Paystack has not confirmed this transfer yet. Your account remains open; confirmation will appear here when received.",
           });
         }
 
@@ -2832,7 +2934,9 @@ const CheckoutPage = () => {
     } catch (e) {
       console.error("Reconcile error:", e);
       if (activePaymentProvider === "PAYSTACK_DVA") {
-        showPaystackError(e?.message || "Unable to check Paystack confirmation.");
+        showPaystackError(
+          e?.message || "Unable to check Paystack confirmation.",
+        );
       } else {
         toast.error(e?.message || "Reconcile failed");
       }
@@ -2866,7 +2970,8 @@ const CheckoutPage = () => {
 
       const order = snap.data() || {};
       const orderPath =
-        normalizeFolangeOrderPath(order?.orderPath) || getFolangeOrderPath(uid, orderIdToCheck);
+        normalizeFolangeOrderPath(order?.orderPath) ||
+        getFolangeOrderPath(uid, orderIdToCheck);
 
       const mode = isBalanceMode
         ? "balance"
@@ -2929,8 +3034,7 @@ const CheckoutPage = () => {
         return true;
       }
 
-      const selectedPayment =
-        getPaystackPaymentFromOrder(order, mode);
+      const selectedPayment = getPaystackPaymentFromOrder(order, mode);
       const selectedProvider = String(
         selectedPayment?.provider || activePaymentProvider || "",
       ).toUpperCase();
@@ -2945,7 +3049,6 @@ const CheckoutPage = () => {
           manual: false,
         });
       }
-
 
       let vNUBAN = "";
       let referenceToSend = "";
@@ -3157,10 +3260,7 @@ const CheckoutPage = () => {
           });
         } catch (error) {
           handlingVerifiedPayment = false;
-          console.error(
-            "Paystack transition failed:",
-            error?.message || error,
-          );
+          console.error("Paystack transition failed:", error?.message || error);
         }
       },
       onError: (error) => {
@@ -3325,7 +3425,9 @@ const CheckoutPage = () => {
             provider: String(cached?.provider || ""),
             partial: Boolean(cached?.partial),
             outstanding: Math.max(0, Number(cached?.outstanding) || 0),
-            orderPath: String(normalizeFolangeOrderPath(cached?.orderPath) || ""),
+            orderPath: String(
+              normalizeFolangeOrderPath(cached?.orderPath) || "",
+            ),
             userId: String(cached?.userId || ""),
             mode: normalizePaymentMode(cached?.mode),
             orderId: String(cached?.orderId || ""),
@@ -3418,21 +3520,19 @@ const CheckoutPage = () => {
       .split(/\s+/)
       .filter(Boolean);
 
-    const firstName =
-      String(address?.firstName || displayParts[0] || "Customer").trim();
-    const lastName =
-      String(
-        address?.lastName ||
-          displayParts.slice(1).join(" ") ||
-          "User",
-      ).trim();
-    const email = String(
-      address?.email || currentUser?.email || "",
-    )
+    const firstName = String(
+      address?.firstName || displayParts[0] || "Customer",
+    ).trim();
+    const lastName = String(
+      address?.lastName || displayParts.slice(1).join(" ") || "User",
+    ).trim();
+    const email = String(address?.email || currentUser?.email || "")
       .trim()
       .toLowerCase();
     // Only the provider request uses international format; stored/displayed phones stay local.
-    const phone = normalizePaystackPhone(normalizeNgPhoneToLocal(address?.phone));
+    const phone = normalizePaystackPhone(
+      normalizeNgPhoneToLocal(address?.phone),
+    );
 
     if (!email) {
       throw new Error("A customer email is required for Paystack.");
@@ -3467,9 +3567,7 @@ const CheckoutPage = () => {
     const startedAt = Date.now();
 
     while (Date.now() - startedAt < timeoutMs) {
-      const snap = await getDoc(
-        doc(db, ...folangeUserOrderPath(uid, orderId)),
-      );
+      const snap = await getDoc(doc(db, ...folangeUserOrderPath(uid, orderId)));
 
       if (!snap.exists()) {
         throw new Error("Order not found while waiting for Paystack.");
@@ -3479,23 +3577,26 @@ const CheckoutPage = () => {
       const payment = getPaystackPaymentFromOrder(order, mode);
 
       const assignmentStatus = String(
-        payment?.assignmentStatus ||
-          payment?.paystack?.assignmentStatus ||
-          "",
+        payment?.assignmentStatus || payment?.paystack?.assignmentStatus || "",
       ).toLowerCase();
 
       const accountNumber = String(
-        payment?.accountNumber ||
-          payment?.paystack?.accountNumber ||
-          "",
+        payment?.accountNumber || payment?.paystack?.accountNumber || "",
       )
         .replace(/\D/g, "")
         .trim();
 
-      if (assignmentStatus === "assigned" && accountNumber &&
-          String(payment?.provider || "").toUpperCase() === "PAYSTACK_DVA" &&
-          String(payment?.environment || payment?.paystack?.environment || "").toLowerCase() === "live" &&
-          (!expectedReference || (payment?.paymentReference || payment?.reference) === expectedReference)) {
+      if (
+        assignmentStatus === "assigned" &&
+        accountNumber &&
+        String(payment?.provider || "").toUpperCase() === "PAYSTACK_DVA" &&
+        String(
+          payment?.environment || payment?.paystack?.environment || "",
+        ).toLowerCase() === "live" &&
+        (!expectedReference ||
+          (payment?.paymentReference || payment?.reference) ===
+            expectedReference)
+      ) {
         return {
           vNUBAN: accountNumber,
           accountNumber,
@@ -3504,19 +3605,12 @@ const CheckoutPage = () => {
             payment?.paystack?.accountName ||
             "Folange Customer",
           bankName:
-            payment?.bankName ||
-            payment?.paystack?.bankName ||
-            "Paystack",
-          bankSlug:
-            payment?.bankSlug ||
-            payment?.paystack?.bankSlug ||
-            "",
+            payment?.bankName || payment?.paystack?.bankName || "Paystack",
+          bankSlug: payment?.bankSlug || payment?.paystack?.bankSlug || "",
           type: "PAYSTACK DVA",
           provider: "PAYSTACK_DVA",
           createdAt:
-            payment?.assignedAt ||
-            payment?.paystack?.assignedAt ||
-            null,
+            payment?.assignedAt || payment?.paystack?.assignedAt || null,
           expireAt: null,
         };
       }
@@ -3535,7 +3629,10 @@ const CheckoutPage = () => {
     // source of truth so a later part-payment does not add VAT a second time.
     const paystackFreshBase = Number(payableBaseAmount || 0);
     const paystackFreshTotal =
-      paystackFreshBase + (isShipmentMode ? 0 : calcPaystackVat(isBalanceMode ? paystackFreshBase : cartTotalAmount));
+      paystackFreshBase +
+      (isShipmentMode
+        ? 0
+        : calcPaystackVat(isBalanceMode ? paystackFreshBase : cartTotalAmount));
     const fallback = Number(paystackFreshTotal || 0);
 
     if (isBalanceMode) {
@@ -3551,9 +3648,12 @@ const CheckoutPage = () => {
     if (isShipmentMode) {
       const ship = shipmentOrderDoc?.shipmentPayment || {};
       const base = Number(ship?.amount ?? shipmentAmount ?? 0);
-      const paid = Math.max(0, Number(ship?.amountPaid) || 0,
+      const paid = Math.max(
+        0,
+        Number(ship?.amountPaid) || 0,
         Number(ship?.payment?.amountPaid) || 0,
-        Number(ship?.payment?.inflow?.paidTotal) || 0);
+        Number(ship?.payment?.inflow?.paidTotal) || 0,
+      );
       const remaining = Math.max(0, base - paid);
       return Number.isFinite(remaining) ? remaining : fallback;
     }
@@ -3562,7 +3662,10 @@ const CheckoutPage = () => {
   };
 
   const showPaystackError = (message) => {
-    setPaystackTransition({ status: "error", message: String(message || "Unable to continue with Paystack.") });
+    setPaystackTransition({
+      status: "error",
+      message: String(message || "Unable to continue with Paystack."),
+    });
   };
 
   const openPaystackAmountOptions = () => {
@@ -3628,45 +3731,50 @@ const CheckoutPage = () => {
     address,
   }) => {
     const canonicalOrderPath = getFolangeOrderPath(uid, orderId);
-    if (orderPath && normalizeFolangeOrderPath(orderPath) !== canonicalOrderPath) throw new Error("Invalid Folange order path.");
+    if (
+      orderPath &&
+      normalizeFolangeOrderPath(orderPath) !== canonicalOrderPath
+    )
+      throw new Error("Invalid Folange order path.");
     const customer = getPaystackCustomerDetails(address);
     const signedInUser = getAuth(appFirestore.app).currentUser;
     if (!signedInUser || signedInUser.uid !== uid) {
-      throw new Error("Please sign in again to prepare a Folange payment account.");
+      throw new Error(
+        "Please sign in again to prepare a Folange payment account.",
+      );
     }
     const idToken = await signedInUser.getIdToken();
-    const paymentRef =
-      `FOLANGE_PAYSTACK_${String(mode || "order").toUpperCase()}_${orderId}_${Date.now()}`;
+    const paymentRef = `FOLANGE_PAYSTACK_${String(mode || "order").toUpperCase()}_${orderId}_${Date.now()}`;
 
     setPaymentReference(paymentRef);
 
     const preferredBank = "titan-paystack";
 
-    const res = await fetch(
-      "/.netlify/functions/paystack-create-dva",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
-        body: JSON.stringify({
-          userId: uid,
-          orderId,
-          orderPath: canonicalOrderPath,
-          store: "folange",
-          rootPath: "folange/main",
-          environment: "live",
-          testMode: false,
-          paymentMode: mode,
-          ...(mode === "shipment" ? { vatExempt: true, vatAmount: 0 } : {}),
-          paymentReference: paymentRef,
-          amount: Number(amount),
-          email: customer.email,
-          firstName: customer.firstName,
-          lastName: customer.lastName,
-          phone: customer.phone,
-          preferredBank,
-        }),
+    const res = await fetch("/.netlify/functions/paystack-create-dva", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${idToken}`,
       },
-    );
+      body: JSON.stringify({
+        userId: uid,
+        orderId,
+        orderPath: canonicalOrderPath,
+        store: "folange",
+        rootPath: "folange/main",
+        environment: "live",
+        testMode: false,
+        paymentMode: mode,
+        ...(mode === "shipment" ? { vatExempt: true, vatAmount: 0 } : {}),
+        paymentReference: paymentRef,
+        amount: Number(amount),
+        email: customer.email,
+        firstName: customer.firstName,
+        lastName: customer.lastName,
+        phone: customer.phone,
+        preferredBank,
+      }),
+    });
 
     const data = await res.json().catch(() => ({}));
 
@@ -3679,7 +3787,9 @@ const CheckoutPage = () => {
     }
 
     if (String(data?.environment || "").toLowerCase() !== "live") {
-      throw new Error("Folange payment server did not confirm LIVE mode. Verify the deployed live secret key and webhook before accepting payments.");
+      throw new Error(
+        "Folange payment server did not confirm LIVE mode. Verify the deployed live secret key and webhook before accepting payments.",
+      );
     }
     const va = await waitForPaystackDvaAssignment({
       uid,
@@ -3711,7 +3821,11 @@ const CheckoutPage = () => {
       payNowInFlightRef.current = true;
       setVaLoading(true);
       setActivePaymentProvider("PAYSTACK_DVA");
-      setPaystackTransition({ status: "preparing", message: "Preparing your Paystack payment account. Please keep this page open." });
+      setPaystackTransition({
+        status: "preparing",
+        message:
+          "Preparing your Paystack payment account. Please keep this page open.",
+      });
       await requirePaymentMethodAvailable("PAYSTACK_DVA");
 
       const mode = getPaymentModeForCurrentPage();
@@ -3728,9 +3842,11 @@ const CheckoutPage = () => {
           : "";
 
       let orderPath = isBalanceMode
-        ? balanceOrderPath || normalizeFolangeOrderPath(balanceOrderDoc?.orderPath)
+        ? balanceOrderPath ||
+          normalizeFolangeOrderPath(balanceOrderDoc?.orderPath)
         : isShipmentMode
-          ? shipmentOrderPath || normalizeFolangeOrderPath(shipmentOrderDoc?.orderPath)
+          ? shipmentOrderPath ||
+            normalizeFolangeOrderPath(shipmentOrderDoc?.orderPath)
           : "";
 
       const maximumOutstanding = Number(
@@ -3783,14 +3899,19 @@ const CheckoutPage = () => {
 
         if (sessionOrderId) {
           try {
-            const existingRef = doc(db, ...folangeUserOrderPath(currentUser.uid, sessionOrderId));
+            const existingRef = doc(
+              db,
+              ...folangeUserOrderPath(currentUser.uid, sessionOrderId),
+            );
             const existingSnap = await getDoc(existingRef);
 
             if (existingSnap.exists()) {
               const existingOrder = existingSnap.data() || {};
               const isPaid =
-                String(existingOrder?.orderStatus || "").toLowerCase() === "paid" ||
-                String(existingOrder?.payment?.status || "").toLowerCase() === "paid" ||
+                String(existingOrder?.orderStatus || "").toLowerCase() ===
+                  "paid" ||
+                String(existingOrder?.payment?.status || "").toLowerCase() ===
+                  "paid" ||
                 !!existingOrder?.payment?.paidAt;
 
               if (!isPaid) {
@@ -3813,8 +3934,7 @@ const CheckoutPage = () => {
         }
 
         if (!orderId) {
-          const provisionalRef =
-            `PAYSTACK_PENDING_${Date.now()}`;
+          const provisionalRef = `PAYSTACK_PENDING_${Date.now()}`;
 
           orderId = await createPendingOrder({
             paymentRef: provisionalRef,
@@ -3832,8 +3952,7 @@ const CheckoutPage = () => {
           });
 
           createdOrderIdForAttempt = orderId;
-          orderPath =
-            getFolangeOrderPath(currentUser.uid, orderId);
+          orderPath = getFolangeOrderPath(currentUser.uid, orderId);
         }
 
         setPendingOrderId(orderId);
@@ -3863,8 +3982,7 @@ const CheckoutPage = () => {
 
       persistPendingCheckoutCache({
         orderId,
-        orderPath:
-          orderPath || getFolangeOrderPath(uid, orderId),
+        orderPath: orderPath || getFolangeOrderPath(uid, orderId),
         mode,
         provider: "PAYSTACK_DVA",
         expectedAmount: amount,
@@ -3882,8 +4000,7 @@ const CheckoutPage = () => {
         );
       } else {
         showPaystackError(
-          error?.message ||
-            "Unable to start Paystack payment.",
+          error?.message || "Unable to start Paystack payment.",
         );
       }
     } finally {
@@ -3971,7 +4088,10 @@ const CheckoutPage = () => {
 
         // ✅ Re-check order doc to reuse VA (extra safety)
         try {
-          const ref = doc(db, ...folangeUserOrderPath(balanceOrderOwnerId, balanceOrderId));
+          const ref = doc(
+            db,
+            ...folangeUserOrderPath(balanceOrderOwnerId, balanceOrderId),
+          );
           const snap = await getDoc(ref);
           if (snap.exists()) {
             const od = { id: balanceOrderId, ...(snap.data() || {}) };
@@ -4006,7 +4126,8 @@ const CheckoutPage = () => {
         const va = await createBalanceVirtualAccountForExistingOrder(
           localAddress,
           balanceOrderId,
-          balanceOrderPath || normalizeFolangeOrderPath(balanceOrderDoc?.orderPath),
+          balanceOrderPath ||
+            normalizeFolangeOrderPath(balanceOrderDoc?.orderPath),
           paymentRef,
           baseToPay,
         );
@@ -4033,7 +4154,10 @@ const CheckoutPage = () => {
 
         // ✅ Re-check order doc to reuse VA (extra safety)
         try {
-          const ref = doc(db, ...folangeUserOrderPath(shipmentOrderOwnerId, shipmentOrderId));
+          const ref = doc(
+            db,
+            ...folangeUserOrderPath(shipmentOrderOwnerId, shipmentOrderId),
+          );
           const snap = await getDoc(ref);
           if (snap.exists()) {
             const od = { id: shipmentOrderId, ...(snap.data() || {}) };
@@ -4066,14 +4190,16 @@ const CheckoutPage = () => {
           ? await createStaticShipmentVirtualAccountForExistingOrder(
               localAddress,
               shipmentOrderId,
-              shipmentOrderPath || normalizeFolangeOrderPath(shipmentOrderDoc?.orderPath),
+              shipmentOrderPath ||
+                normalizeFolangeOrderPath(shipmentOrderDoc?.orderPath),
               paymentRef,
               baseToPay,
             )
           : await createShipmentVirtualAccountForExistingOrder(
               localAddress,
               shipmentOrderId,
-              shipmentOrderPath || normalizeFolangeOrderPath(shipmentOrderDoc?.orderPath),
+              shipmentOrderPath ||
+                normalizeFolangeOrderPath(shipmentOrderDoc?.orderPath),
               paymentRef,
               baseToPay,
             );
@@ -4113,14 +4239,19 @@ const CheckoutPage = () => {
 
       if (sessionOrderId) {
         try {
-          const existingRef = doc(db, ...folangeUserOrderPath(currentUser.uid, sessionOrderId));
+          const existingRef = doc(
+            db,
+            ...folangeUserOrderPath(currentUser.uid, sessionOrderId),
+          );
           const existingSnap = await getDoc(existingRef);
 
           if (existingSnap.exists()) {
             const existingOrder = existingSnap.data() || {};
             const isPaid =
-              String(existingOrder?.orderStatus || "").toLowerCase() === "paid" ||
-              String(existingOrder?.payment?.status || "").toLowerCase() === "paid" ||
+              String(existingOrder?.orderStatus || "").toLowerCase() ===
+                "paid" ||
+              String(existingOrder?.payment?.status || "").toLowerCase() ===
+                "paid" ||
               !!existingOrder?.payment?.paidAt;
 
             if (!isPaid) {
@@ -4323,24 +4454,53 @@ const CheckoutPage = () => {
 
       <div className="flex-1 overflow-y-auto pt-44 sm:pt-48 pb-20 px-4">
         {isAdmin && (
-          <section className="max-w-4xl mx-auto mb-8 bg-white border rounded-2xl p-5 shadow-sm" aria-label="Admin payment controls">
-            <h2 className="text-lg font-bold text-gray-900">Admin payment controls</h2>
-            <p className="text-sm text-gray-600 mt-1">Enable or disable payment options for every checkout. You can turn off one or both.</p>
+          <section
+            className="max-w-4xl mx-auto mb-8 bg-white border rounded-2xl p-5 shadow-sm"
+            aria-label="Admin payment controls"
+          >
+            <h2 className="text-lg font-bold text-gray-900">
+              Admin payment controls
+            </h2>
+            <p className="text-sm text-gray-600 mt-1">
+              Enable or disable payment options for every checkout. Paystack is
+              the only available provider.
+            </p>
             <div className="flex flex-wrap gap-3 mt-4">
-              {[{ provider: "PAYSTACK_DVA", label: "Paystack" }, { provider: "UBA_VAS", label: "UBA" }].map(({ provider, label }) => (
-                <button key={provider} type="button" role="switch" aria-checked={paymentMethods[provider]}
-                  disabled={!paymentMethodsLoaded || Boolean(paymentMethodsError) || Boolean(savingPaymentMethod)}
-                  onClick={() => togglePaymentMethod(provider)}
-                  className={`px-4 py-3 rounded-xl font-semibold border transition disabled:opacity-50 ${paymentMethods[provider] ? "bg-green-50 text-green-800 border-green-300" : "bg-gray-100 text-gray-700 border-gray-300"}`}>
-                  {savingPaymentMethod === provider ? "Saving..." : `${label}: ${paymentMethods[provider] ? "On — turn off" : "Off — turn on"}`}
-                </button>
-              ))}
+              {[{ provider: "PAYSTACK_DVA", label: "Paystack" }].map(
+                ({ provider, label }) => (
+                  <button
+                    key={provider}
+                    type="button"
+                    role="switch"
+                    aria-checked={paymentMethods[provider]}
+                    disabled={
+                      !paymentMethodsLoaded ||
+                      Boolean(paymentMethodsError) ||
+                      Boolean(savingPaymentMethod)
+                    }
+                    onClick={() => togglePaymentMethod(provider)}
+                    className={`px-4 py-3 rounded-xl font-semibold border transition disabled:opacity-50 ${paymentMethods[provider] ? "bg-green-50 text-green-800 border-green-300" : "bg-gray-100 text-gray-700 border-gray-300"}`}
+                  >
+                    {savingPaymentMethod === provider
+                      ? "Saving..."
+                      : `${label}: ${paymentMethods[provider] ? "On — turn off" : "Off — turn on"}`}
+                  </button>
+                ),
+              )}
             </div>
           </section>
         )}
-        {(paymentMethodsError || !paymentMethodsLoaded || (!paymentMethods.PAYSTACK_DVA && !paymentMethods.UBA_VAS)) && (
-          <p role="status" className="max-w-4xl mx-auto mb-6 rounded-xl bg-amber-50 border border-amber-200 p-4 text-amber-900">
-            {paymentMethodsError || (!paymentMethodsLoaded ? "Loading payment options..." : "Payments are currently paused. Please check back later.")}
+        {(paymentMethodsError ||
+          !paymentMethodsLoaded ||
+          !paymentMethods.PAYSTACK_DVA) && (
+          <p
+            role="status"
+            className="max-w-4xl mx-auto mb-6 rounded-xl bg-amber-50 border border-amber-200 p-4 text-amber-900"
+          >
+            {paymentMethodsError ||
+              (!paymentMethodsLoaded
+                ? "Loading payment options..."
+                : "Payments are currently paused. Please check back later.")}
           </p>
         )}
         {/* Progress bar */}
@@ -4483,7 +4643,7 @@ const CheckoutPage = () => {
                 onClick={goToNextStep}
                 className="bg-red-500 hover:bg-red-600 text-white px-6 py-3 rounded-lg font-semibold w-full sm:w-auto transition"
               >
-                Next
+                Continue to Payment
               </button>
             </div>
           </div>
@@ -4561,8 +4721,8 @@ const CheckoutPage = () => {
 
             {!isPaymentOnlyMode ? (
               <p className="text-gray-700 mb-4">
-                Click <strong>Pay Now</strong> to create your order and generate
-                your UBA virtual account.
+                Choose <strong>Pay with Paystack</strong> to continue with your
+                bank transfer.
               </p>
             ) : null}
 
@@ -4717,35 +4877,21 @@ const CheckoutPage = () => {
               ) : null}
             </div>
 
-            <div className="flex flex-col sm:flex-row justify-between gap-3 mt-6">
-              {!isPaymentOnlyMode ? (
-                <button
-                  onClick={goToPreviousStep}
-                  className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-5 py-3 rounded-lg font-semibold w-full sm:w-auto transition"
-                >
-                  Back
-                </button>
-              ) : (
-                <button
-                  onClick={() => navigate(-1)}
-                  className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-5 py-3 rounded-lg font-semibold w-full sm:w-auto transition"
-                >
-                  Back
-                </button>
-              )}
-
+            <div className="flex flex-col gap-3 mt-6">
               {/* Paystack DVA payment option.
                   Both provider buttons are disabled while a payment request is
                   running, but only the provider actually clicked shows loading. */}
               <button
                 type="button"
                 onClick={openPaystackAmountOptions}
-                disabled={vaLoading || !isPaymentMethodAvailable("PAYSTACK_DVA")}
+                disabled={
+                  vaLoading || !isPaymentMethodAvailable("PAYSTACK_DVA")
+                }
                 className={`${
                   vaLoading || !isPaymentMethodAvailable("PAYSTACK_DVA")
                     ? "bg-gray-300 cursor-not-allowed"
                     : "bg-[#011B33] hover:bg-[#0B2A45]"
-                } text-white px-5 py-3 rounded-lg font-semibold w-full sm:w-auto transition`}
+                } text-white px-6 py-4 rounded-lg font-bold text-lg w-full transition focus-visible:ring-2 focus-visible:ring-offset-2`}
               >
                 {vaLoading && activePaymentProvider === "PAYSTACK_DVA"
                   ? "Processing..."
@@ -4754,45 +4900,59 @@ const CheckoutPage = () => {
                     : "Pay with Paystack"}
               </button>
 
-              {/* UBA VAS payment option.
-                  Both provider buttons are disabled while a payment request is
-                  running, but only the provider actually clicked shows loading. */}
-              <button
-                type="button"
-                onClick={handlePayNow}
-                disabled={vaLoading || !isPaymentMethodAvailable("UBA_VAS")}
-                className={`${
-                  vaLoading || !isPaymentMethodAvailable("UBA_VAS")
-                    ? "bg-gray-400 cursor-not-allowed"
-                    : "bg-[#D71920] hover:bg-[#B9141A]"
-                } text-white px-5 py-3 rounded-lg font-semibold w-full sm:w-auto transition`}
-              >
-                {vaLoading && activePaymentProvider === "UBA_VAS"
-                  ? "Processing..."
-                  : !isPaymentMethodAvailable("UBA_VAS")
-                    ? "UBA unavailable"
-                    : "Pay with UBA"}
-              </button>
+              {!isPaymentOnlyMode ? (
+                <button
+                  onClick={goToPreviousStep}
+                  className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-5 py-3 rounded-lg font-semibold w-full transition"
+                >
+                  Back
+                </button>
+              ) : (
+                <button
+                  onClick={() => navigate(-1)}
+                  className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-5 py-3 rounded-lg font-semibold w-full transition"
+                >
+                  Back
+                </button>
+              )}
             </div>
           </div>
         )}
 
         {/* Paystack preparation, awaiting-confirmation and error transition page. */}
         {paystackTransition && !showThankYouModal && (
-          <section role="dialog" aria-modal="true" aria-label="Paystack payment status"
-            className="fixed inset-0 z-[1000] bg-gray-50 flex items-center justify-center p-6 overflow-y-auto">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label="Paystack payment status"
+            className="fixed inset-0 z-[1000] bg-gray-50 flex items-center justify-center p-6 overflow-y-auto"
+          >
             <div className="w-full max-w-lg bg-white border shadow-xl rounded-3xl p-8 text-center">
               <p className="text-sm font-bold text-[#011B33] mb-3">Paystack</p>
               <h2 className="text-2xl font-bold text-gray-900">
-                {paystackTransition.status === "preparing" ? "Preparing payment" : paystackTransition.status === "waiting" ? "Awaiting payment confirmation" : "Unable to continue"}
+                {paystackTransition.status === "preparing"
+                  ? "Preparing payment"
+                  : paystackTransition.status === "waiting"
+                    ? "Awaiting payment confirmation"
+                    : "Unable to continue"}
               </h2>
-              <p role="status" className="text-gray-600 mt-4">{paystackTransition.message}</p>
+              <p role="status" className="text-gray-600 mt-4">
+                {paystackTransition.message}
+              </p>
               {paystackTransition.status === "preparing" ? (
-                <div aria-label="Loading" className="w-10 h-10 mx-auto mt-6 border-4 border-gray-200 border-t-[#011B33] rounded-full animate-spin" />
+                <div
+                  aria-label="Loading"
+                  className="w-10 h-10 mx-auto mt-6 border-4 border-gray-200 border-t-[#011B33] rounded-full animate-spin"
+                />
               ) : (
-                <button type="button" onClick={() => setPaystackTransition(null)}
-                  className="mt-6 w-full bg-[#011B33] text-white font-bold rounded-xl px-5 py-3">
-                  {paystackTransition.status === "waiting" ? "Return to account details" : "Return to checkout"}
+                <button
+                  type="button"
+                  onClick={() => setPaystackTransition(null)}
+                  className="mt-6 w-full bg-[#011B33] text-white font-bold rounded-xl px-5 py-3"
+                >
+                  {paystackTransition.status === "waiting"
+                    ? "Return to account details"
+                    : "Return to checkout"}
                 </button>
               )}
             </div>
@@ -4913,21 +5073,21 @@ const CheckoutPage = () => {
             <div
               className="fixed inset-0 bg-black bg-opacity-50"
               onClick={() => {
-                    setShowVAModal(false);
-                    setVirtualAccount(null);
-                    setVaExpireAt(null);
-                    setActivePaymentProvider("");
-                  }}
+                setShowVAModal(false);
+                setVirtualAccount(null);
+                setVaExpireAt(null);
+                setActivePaymentProvider("");
+              }}
             />
 
             <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md mx-auto z-60 p-6">
               <button
                 onClick={() => {
-                    setShowVAModal(false);
-                    setVirtualAccount(null);
-                    setVaExpireAt(null);
-                    setActivePaymentProvider("");
-                  }}
+                  setShowVAModal(false);
+                  setVirtualAccount(null);
+                  setVaExpireAt(null);
+                  setActivePaymentProvider("");
+                }}
                 className="absolute top-3 right-3 text-gray-600 hover:text-gray-900"
                 aria-label="Close"
               >
@@ -4941,7 +5101,12 @@ const CheckoutPage = () => {
               <div className="space-y-2 text-left">
                 <div>
                   <p className="text-sm text-gray-500">Bank</p>
-                  <p className="font-medium">{virtualAccount?.bankName || (activePaymentProvider === "PAYSTACK_DVA" ? "Paystack" : "UBA")}</p>
+                  <p className="font-medium">
+                    {virtualAccount?.bankName ||
+                      (activePaymentProvider === "PAYSTACK_DVA"
+                        ? "Paystack"
+                        : "UBA")}
+                  </p>
                 </div>
 
                 <div>
@@ -4989,7 +5154,9 @@ const CheckoutPage = () => {
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-sm text-gray-900 mt-2">
-                      <span className="font-semibold">Exact Amount to Transfer</span>
+                      <span className="font-semibold">
+                        Exact Amount to Transfer
+                      </span>
                       <span className="font-bold">
                         {formatNaira(paystackSelectedAmount)}
                       </span>
@@ -5000,8 +5167,9 @@ const CheckoutPage = () => {
                         {formatNaira(
                           Math.max(
                             0,
-                            Number(getPaystackOutstandingForCurrentPage() || 0) -
-                              Number(paystackSelectedAmount || 0),
+                            Number(
+                              getPaystackOutstandingForCurrentPage() || 0,
+                            ) - Number(paystackSelectedAmount || 0),
                           ),
                         )}
                       </span>
@@ -5167,7 +5335,9 @@ const CheckoutPage = () => {
                 </div>
 
                 <h3 className="text-2xl sm:text-3xl font-extrabold text-gray-900">
-                  {thankYouData?.partial ? "Part Payment Received" : "Payment Received"}
+                  {thankYouData?.partial
+                    ? "Part Payment Received"
+                    : "Payment Received"}
                 </h3>
 
                 <p className="text-gray-600 mt-3 leading-relaxed">
@@ -5212,7 +5382,8 @@ const CheckoutPage = () => {
 
                 {thankYouData?.partial && (
                   <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
-                    Outstanding balance: <strong>{formatNaira(thankYouData.outstanding)}</strong>.
+                    Outstanding balance:{" "}
+                    <strong>{formatNaira(thankYouData.outstanding)}</strong>.
                     Your order is saved. Continue to pay the remaining balance.
                   </p>
                 )}
@@ -5330,5 +5501,1127 @@ const CheckoutPage = () => {
     </div>
   );
 };
+
+// Booking checkout is isolated from product checkout effects and payment pointers.
+// Pending bookings are saved directly in Firestore, then use Paystack transaction-specific transfer accounts.
+function BookingCheckoutMode({ mode }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const { currentUser, loadingUser, setShowSignInModal } = useMyContext();
+  const uid = currentUser?.uid || "";
+  const draft = useMemo(() => {
+    if (location.state?.treatmentId) return location.state;
+    if (!uid) return null;
+    try {
+      return JSON.parse(
+        sessionStorage.getItem(`folange_booking_draft_${uid}`) || "null",
+      );
+    } catch {
+      return null;
+    }
+  }, [location.state, uid]);
+  const bookingId = String(
+    location.state?.bookingId || params.get("bookingId") || "",
+  );
+  const [record, setRecord] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [contact, setContact] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "",
+  });
+  const [step, setStep] = useState("details");
+  const [provider, setProvider] = useState("");
+  const [methods, setMethods] = useState(null);
+  const [allowPartPayment, setAllowPartPayment] = useState(false);
+  const [showAmountModal, setShowAmountModal] = useState(false);
+  const [partAmount, setPartAmount] = useState("");
+  const [retry, setRetry] = useState(0);
+  const isBalance = mode === "booking-balance";
+  const isExisting = isBalance || Boolean(bookingId);
+  const savingRef = useRef(false);
+  const pendingRef = useRef(null);
+  const [saving, setSaving] = useState(false);
+  const [savedBooking, setSavedBooking] = useState(null);
+  const [saveError, setSaveError] = useState("");
+  const [bookingClock, setBookingClock] = useState(Date.now());
+  const activeTransfer = savedBooking?.bookingTransfer;
+  const activeBookingId = savedBooking?.bookingId;
+  const transferPending = [
+    "preparing",
+    "unknown",
+    "pending_bank_transfer",
+    "awaiting_webhook",
+  ].includes(activeTransfer?.status);
+  useEffect(() => {
+    if (
+      !uid ||
+      !activeBookingId ||
+      savedBooking?.userId !== uid ||
+      !transferPending
+    )
+      return undefined;
+    return pollCheckoutDocument({
+      ref: doc(db, ...folangeUserPath(uid), "bookings", activeBookingId),
+      intervalMs: PAYSTACK_CONFIRMATION_POLL_MS,
+      onData: (snap) => {
+        if (!snap.exists() || snap.data()?.userId !== uid) return;
+        const latest = snap.data();
+        setSavedBooking({ ...latest, bookingId: snap.id });
+        if (latest.bookingTransfer?.status === "paid") setSaveError("");
+      },
+      onError: (e) =>
+        console.warn("Booking payment status check failed:", e?.message),
+    });
+  }, [uid, activeBookingId, savedBooking?.userId, transferPending]);
+  useEffect(() => {
+    if (!transferPending) return undefined;
+    setBookingClock(Date.now());
+    const timer = setInterval(() => setBookingClock(Date.now()), 5000);
+    return () => clearInterval(timer);
+  }, [transferPending]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setRecord(null);
+    setError("");
+    setLoading(true);
+    setMethods(null);
+    setProvider("");
+    setStep("details");
+    setShowAmountModal(false);
+    setPartAmount("");
+    setAllowPartPayment(false);
+    setSavedBooking(null);
+    setSaveError("");
+    pendingRef.current = null;
+    if (loadingUser) return;
+    if (!uid) {
+      setLoading(false);
+      return;
+    }
+    (async () => {
+      try {
+        let ref;
+        if (isExisting) {
+          if (!/^[A-Za-z0-9]{20}$/.test(bookingId))
+            throw new Error("Select a valid booking first.");
+          ref = doc(db, ...folangeUserPath(uid), "bookings", bookingId);
+        } else {
+          if (
+            !draft ||
+            !["spa", "service"].includes(draft.bookingType) ||
+            typeof draft.treatmentId !== "string" ||
+            !draft.treatmentId ||
+            draft.treatmentId.includes("/")
+          )
+            throw new Error("Select a treatment or service first.");
+          if (!["full", "deposit"].includes(draft.paymentOption))
+            throw new Error("Select a valid payment preference.");
+          if (
+            !/^\d{4}-\d{2}-\d{2}$/.test(draft.appointmentDate || "") ||
+            !/^\d{2}:\d{2}$/.test(draft.appointmentTime || "")
+          )
+            throw new Error("Select a valid appointment date and time.");
+          const when = Date.parse(
+            `${draft.appointmentDate}T${draft.appointmentTime}:00+01:00`,
+          );
+          if (!Number.isFinite(when) || when <= Date.now())
+            throw new Error("Select a future appointment.");
+          ref = doc(
+            db,
+            ...folangeDocumentPath(
+              draft.bookingType === "spa" ? "spaTreatments" : "beautyServices",
+              draft.treatmentId,
+            ),
+          );
+        }
+        const snap = await getDoc(ref);
+        if (!snap.exists())
+          throw new Error("The selected booking or treatment was not found.");
+        const data = snap.data();
+        if (
+          isExisting &&
+          (data.userId !== uid ||
+            data.bookingId !== bookingId ||
+            data.bookingPath !== ref.path)
+        )
+          throw new Error("Booking ownership does not match.");
+        if (
+          isBalance &&
+          (!(Number(data.amountPaid) > 0) ||
+            data.balancePayment?.enabled !== true ||
+            !["Confirmed", "Checked In", "In Progress", "Completed"].includes(
+              data.bookingStatus,
+            ))
+        )
+          throw new Error("This booking is not ready for balance payment.");
+        if (
+          !isExisting &&
+          (data.available !== true ||
+            data.archived ||
+            data.type !== draft.bookingType)
+        )
+          throw new Error("This treatment is no longer available.");
+        const price = Number(
+          isExisting
+            ? data.outstandingBalance
+            : (data.priceDiscounted ?? data.priceOriginal),
+        );
+        if (!Number.isFinite(price) || price < 0 || (!isExisting && price <= 0))
+          throw new Error("No valid amount is payable.");
+        const [profile, settings] = await Promise.all([
+          getDoc(doc(db, ...folangeUserPath(uid))),
+          getDoc(doc(db, CHECKOUT_PAYMENT_SETTINGS_PATH)),
+        ]);
+        if (cancelled) return;
+        const p = profile.data() || {};
+        const a = p.shippingAddress || {};
+        const names = String(p.name || currentUser?.name || "")
+          .trim()
+          .split(/\s+/);
+        setContact({
+          firstName: isExisting
+            ? data.customer?.firstName || ""
+            : a.firstName || names[0] || "",
+          lastName: isExisting
+            ? data.customer?.lastName || ""
+            : a.lastName || names.slice(1).join(" "),
+          email: isExisting
+            ? data.customer?.email || ""
+            : getAuth(appFirestore.app).currentUser?.email ||
+              currentUser?.email ||
+              "",
+          phone: normalizeNgPhoneToLocal(
+            isExisting ? data.customer?.phone : a.phone || p.phone || "",
+          ),
+        });
+        setRecord({ ...data, id: snap.id });
+        if (isExisting) {
+          setStep("review");
+          // A saved balance attempt must be resumed rather than replaced.
+          const prior = data.bookingTransfer;
+          if (
+            !isBalance ||
+            (prior?.paymentMode === "booking-balance" &&
+              !["paid", "failed", "abandoned", "request_failed"].includes(
+                prior.status,
+              ))
+          ) {
+            setSavedBooking({ ...data, bookingId: snap.id });
+          }
+        }
+        setMethods(normalizeCheckoutPaymentMethods(settings.data() || {}));
+        setAllowPartPayment(settings.data()?.allowBookingPartPayment !== false);
+      } catch (e) {
+        if (!cancelled) {
+          console.error("Booking checkout load failed:", e);
+          setError(e.message || "Unable to load booking checkout.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [uid, loadingUser, draft, isBalance, isExisting, bookingId, retry]);
+  const price = Number(
+    record
+      ? isExisting
+        ? record.outstandingBalance
+        : (record.priceDiscounted ?? record.priceOriginal)
+      : 0,
+  );
+  const selectedPart = Number(partAmount);
+  const validPart =
+    allowPartPayment &&
+    Number.isSafeInteger(selectedPart) &&
+    selectedPart > 0 &&
+    selectedPart < price;
+  const openAmountOptions = () => {
+    if (saving || savedBooking || !methods?.PAYSTACK_DVA || !(price > 0))
+      return;
+    setPartAmount("");
+    setSaveError("");
+    setShowAmountModal(true);
+  };
+  // Account details and payment status are only accepted from committed server data.
+  const requestBookingTransfer = async (
+    booking,
+    selectedAmount,
+    paymentOption,
+  ) => {
+    const auth = getAuth(appFirestore.app).currentUser;
+    if (
+      !auth ||
+      auth.uid !== uid ||
+      booking.userId !== uid ||
+      !/^[A-Za-z0-9]{20}$/.test(booking.bookingId || "")
+    )
+      throw new Error("Please sign in again and reopen your booking.");
+    const bookingPath = [
+      ...folangeUserPath(uid),
+      "bookings",
+      booking.bookingId,
+    ].join("/");
+    if (booking.bookingPath !== bookingPath)
+      throw new Error("Invalid booking path.");
+    const c = booking.customer || {};
+    if (
+      String(c.email || "")
+        .trim()
+        .toLowerCase() !==
+      String(auth.email || "")
+        .trim()
+        .toLowerCase()
+    )
+      throw new Error("The booking email must match your signed-in email.");
+    const token = await auth.getIdToken();
+    const modeForPayment =
+      Number(booking.amountPaid) > 0 ? "booking-balance" : "booking";
+    try {
+      const result = await fetch("/.netlify/functions/paystack-create-dva", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          store: "folange",
+          rootPath: "folange/main",
+          environment: "live",
+          testMode: false,
+          userId: uid,
+          bookingId: booking.bookingId,
+          bookingPath,
+          paymentMode: modeForPayment,
+          paymentReference: `FOLANGE-BOOKING-${booking.bookingId}`,
+          email: c.email,
+          firstName: c.firstName,
+          lastName: c.lastName,
+          phone: c.phone,
+          selectedAmount,
+          paymentOption,
+          amount:
+            Math.round(
+              (selectedAmount + calcPaystackVat(selectedAmount)) * 100,
+            ) / 100,
+        }),
+      });
+      const body = await result.json();
+      if (!result.ok || body?.success !== true)
+        throw new Error(
+          body?.message || "Unable to prepare Paystack transfer account.",
+        );
+    } finally {
+      // Even if the network fails, the saved booking remains the same. A request
+      // may already have reached Paystack; don't create a second payment blindly.
+      try {
+        const latest = await getDoc(doc(db, bookingPath));
+        if (
+          latest.exists() &&
+          getAuth(appFirestore.app).currentUser?.uid === uid
+        ) {
+          const data = latest.data();
+          // If a new balance request failed before a new intent was committed,
+          // the old verified receipt is not confirmation of this new payment.
+          const oldPaid =
+            modeForPayment === "booking-balance" &&
+            booking.bookingTransfer?.status === "paid" &&
+            data.bookingTransfer?.reference ===
+              booking.bookingTransfer.reference;
+          if (oldPaid) {
+            setSavedBooking(null);
+            setRecord({ ...data, id: latest.id });
+          } else {
+            setSavedBooking({ ...data, bookingId: latest.id });
+          }
+          setBookingClock(Date.now());
+        }
+      } catch (e) {
+        console.warn("Unable to refresh saved booking:", e?.message);
+      }
+    }
+  };
+  const resumeBookingTransfer = async () => {
+    if (!savedBooking || savingRef.current || savedBooking.userId !== uid)
+      return;
+    const t = savedBooking.bookingTransfer;
+    if (
+      t?.status === "paid" ||
+      t?.status === "review_required" ||
+      (!isBalance && Number(savedBooking.amountPaid) > 0)
+    )
+      return;
+    const remaining = Number(savedBooking.outstandingBalance);
+    const selected = Number(t?.principalAmount ?? savedBooking.payableBase);
+    if (!(selected > 0 && selected <= remaining)) {
+      setSaveError("This payment needs review before retrying.");
+      return;
+    }
+    savingRef.current = true;
+    setSaving(true);
+    setSaveError("");
+    try {
+      await requestBookingTransfer(
+        savedBooking,
+        selected,
+        selected < remaining ? "part" : "full",
+      );
+    } catch (e) {
+      setSaveError(e.message || "Unable to prepare payment.");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+  // Same direct Firestore creation pattern as createPendingOrder.
+  // A pending booking is NOT a reservation or proof of payment.
+  const createPendingBooking = async (
+    provider,
+    selectedAmount,
+    paymentOption,
+  ) => {
+    if (savingRef.current || savedBooking || !record || !uid) return;
+    if (provider !== "PAYSTACK_DVA" || !methods?.[provider]) return;
+    const signedIn = getAuth(appFirestore.app).currentUser;
+    if (!signedIn || signedIn.uid !== uid) {
+      setSaveError("Please sign in again.");
+      return;
+    }
+    if (isBalance) {
+      if (
+        record.userId !== uid ||
+        record.bookingId !== bookingId ||
+        !record.balancePayment?.enabled ||
+        !(Number(record.amountPaid) > 0) ||
+        !(selectedAmount > 0 && selectedAmount <= price) ||
+        (selectedAmount < price &&
+          (!allowPartPayment || !Number.isSafeInteger(selectedAmount)))
+      ) {
+        setSaveError("Choose a valid outstanding balance payment.");
+        return;
+      }
+      setShowAmountModal(false);
+      setSaving(true);
+      savingRef.current = true;
+      setSaveError("");
+      try {
+        await requestBookingTransfer(
+          { ...record, bookingId },
+          selectedAmount,
+          paymentOption,
+        );
+      } catch (e) {
+        setSaveError(e.message || "Unable to prepare booking balance payment.");
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
+      return;
+    }
+    const firstName = contact.firstName.trim();
+    const lastName = contact.lastName.trim();
+    const email = contact.email.trim();
+    const phone = normalizeNgPhoneToLocal(contact.phone);
+    if (
+      email.toLowerCase() !==
+      String(signedIn.email || "")
+        .trim()
+        .toLowerCase()
+    ) {
+      setSaveError("Use the email of your signed-in account.");
+      return;
+    }
+    if (
+      !firstName ||
+      !lastName ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !isValidLocalPhone(phone)
+    ) {
+      setSaveError("Enter valid customer details.");
+      return;
+    }
+    if (
+      paymentOption === "part"
+        ? !allowPartPayment ||
+          !Number.isSafeInteger(selectedAmount) ||
+          selectedAmount <= 0 ||
+          selectedAmount >= price
+        : paymentOption !== "full" || selectedAmount !== price
+    ) {
+      setSaveError("Choose a valid payment amount.");
+      return;
+    }
+    const fee = calcPaystackVat(selectedAmount);
+    setShowAmountModal(false);
+    setProvider(provider);
+    savingRef.current = true;
+    setSaving(true);
+    setSaveError("");
+    try {
+      const collectionName =
+        draft.bookingType === "spa" ? "spaTreatments" : "beautyServices";
+      const treatmentRef = doc(
+        db,
+        ...folangeDocumentPath(collectionName, draft.treatmentId),
+      );
+      const settingsRef = doc(db, CHECKOUT_PAYMENT_SETTINGS_PATH);
+      // Reuse this draft's document on retry or reload, without touching order pointers.
+      const fingerprint = JSON.stringify([
+        draft.bookingType,
+        draft.treatmentId,
+        draft.appointmentDate,
+        draft.appointmentTime,
+        draft.paymentOption,
+      ]);
+      const cacheKey = `folange_pending_booking_${uid}`;
+      let cached = null;
+      try {
+        cached = JSON.parse(sessionStorage.getItem(cacheKey) || "null");
+      } catch {}
+      if (!pendingRef.current) {
+        pendingRef.current =
+          cached?.fingerprint === fingerprint &&
+          /^[A-Za-z0-9]{20}$/.test(cached?.bookingId || "")
+            ? doc(db, ...folangeUserPath(uid), "bookings", cached.bookingId)
+            : doc(collection(db, ...folangeUserPath(uid), "bookings"));
+      }
+      const bookingRef = pendingRef.current;
+      try {
+        sessionStorage.setItem(
+          cacheKey,
+          JSON.stringify({ fingerprint, bookingId: bookingRef.id }),
+        );
+      } catch {}
+      const result = await runTransaction(db, async (tx) => {
+        const existing = await tx.get(bookingRef);
+        if (existing.exists()) {
+          const data = existing.data();
+          if (data.userId !== uid || data.bookingFingerprint !== fingerprint)
+            throw new Error("Booking reference mismatch.");
+          if (
+            data.payableBase !== selectedAmount ||
+            data.paymentOption !== paymentOption
+          )
+            throw new Error(
+              "A pending booking already exists for this draft with a different amount. Review it in My Bookings.",
+            );
+          return { ...data, bookingId: bookingRef.id };
+        }
+        const latest = await tx.get(treatmentRef);
+        const settings = await tx.get(settingsRef);
+        if (!normalizeCheckoutPaymentMethods(settings.data() || {})[provider])
+          throw new Error("Payment method is unavailable.");
+        const item = latest.data();
+        if (
+          !latest.exists() ||
+          item.available !== true ||
+          item.archived ||
+          item.type !== draft.bookingType ||
+          item.storeId !== FOLANGE_STORE_ID
+        )
+          throw new Error("Treatment is no longer available.");
+        const when = Date.parse(
+          `${draft.appointmentDate}T${draft.appointmentTime}:00+01:00`,
+        );
+        if (!Number.isFinite(when) || when <= Date.now())
+          throw new Error("Choose a future appointment.");
+        const total = Number(item.priceDiscounted ?? item.priceOriginal);
+        const duration = Number(item.duration);
+
+        if (
+          !Number.isFinite(total) ||
+          total <= 0 ||
+          !Number.isInteger(duration) ||
+          duration < 15 ||
+          duration > 480
+        )
+          throw new Error("Invalid catalogue price or duration.");
+        if (
+          paymentOption === "part" &&
+          (settings.data()?.allowBookingPartPayment === false ||
+            !Number.isSafeInteger(selectedAmount) ||
+            selectedAmount <= 0 ||
+            selectedAmount >= total)
+        )
+          throw new Error("Part payment is unavailable or invalid.");
+        if (paymentOption === "full" && selectedAmount !== total)
+          throw new Error("The full amount has changed.");
+        const charge = calcPaystackVat(selectedAmount);
+        if (total !== price || charge !== fee)
+          throw new Error(
+            "Price changed. Refresh checkout and review the new amount.",
+          );
+        const payableTotal = Math.round((selectedAmount + charge) * 100) / 100;
+        const data = sanitizeForFirestore({
+          storeId: FOLANGE_STORE_ID,
+          userId: uid,
+          bookingId: bookingRef.id,
+          bookingPath: bookingRef.path,
+          bookingType: draft.bookingType,
+          bookingFingerprint: fingerprint,
+          userName: `${firstName} ${lastName}`,
+          userEmail: email,
+          customer: {
+            name: `${firstName} ${lastName}`,
+            firstName,
+            lastName,
+            email,
+            phone,
+          },
+          items: [
+            {
+              serviceId: latest.id,
+              name: item.name,
+              category: item.category || "",
+              image: getSafeOrderImage(item.image),
+              type: draft.bookingType,
+              price: total,
+              quantity: 1,
+              duration,
+            },
+          ],
+          appointment: {
+            date: draft.appointmentDate,
+            time: draft.appointmentTime,
+            duration,
+            timezone: "Africa/Lagos",
+            status: "Requested",
+          },
+          totalAmount: total,
+          grandTotal: total,
+          paymentOption,
+          depositPercentage: 0,
+          payableBase: selectedAmount,
+          payableTotal,
+          amountPaid: 0,
+          outstandingBalance: total,
+          vat: {
+            rate: provider === "PAYSTACK_DVA" ? PAYSTACK_VAT_RATE : VAT_RATE,
+            cap: 300,
+            amount: charge,
+          },
+          payment: {
+            provider,
+            reference: `FOLANGE-BOOKING-${bookingRef.id}`,
+            status: "Pending",
+            currency: "NGN",
+            amount: payableTotal,
+            amountPaid: 0,
+            initiatedAt: serverTimestamp(),
+          },
+          balancePayment: { enabled: false, amount: 0, amountPaid: 0 },
+          checkoutState: { pendingVA: false, createdAt: serverTimestamp() },
+          bookingStatus: "Pending Payment",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        tx.set(bookingRef, data);
+        return data;
+      });
+      if (getAuth(appFirestore.app).currentUser?.uid !== uid) return;
+      setSavedBooking(result);
+      if (
+        Number(result.amountPaid) > 0 ||
+        result.bookingStatus !== "Pending Payment"
+      ) {
+        toast.info(
+          "This booking already has a payment record. Review it in My Bookings.",
+        );
+        return;
+      }
+      // Pointer is separate from pendingOrderId. Failure does not undo the saved booking.
+      try {
+        await setDoc(
+          doc(db, ...folangeUserPath(uid)),
+          { pendingBookingId: bookingRef.id, updatedAt: serverTimestamp() },
+          { merge: true },
+        );
+      } catch (e) {
+        console.warn("Pending booking pointer not saved:", e);
+      }
+      // The Firestore record is saved before account generation, even if the
+      // provider is unavailable. Retry on that same booking reference.
+      await requestBookingTransfer(result, selectedAmount, paymentOption);
+    } catch (e) {
+      console.error("Booking checkout failed:", e);
+      setSaveError(e.message || "Unable to prepare booking payment.");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+  const back = () =>
+    navigate(
+      isBalance
+        ? "/"
+        : draft?.bookingType === "service"
+          ? "/#services"
+          : "/#spa",
+    );
+  const input = "w-full rounded-xl border border-[#E6D5A9] px-4 py-3";
+  const primary =
+    "rounded-xl bg-[#8A6517] px-5 py-3 text-white font-semibold disabled:opacity-50";
+  return (
+    <main className="min-h-screen bg-[#FFFCF7] px-4 pt-32 pb-24 text-[#3F3528]">
+      <div className="mx-auto max-w-2xl space-y-5">
+        <button
+          type="button"
+          onClick={back}
+          className="text-[#8A6517] underline"
+        >
+          Back to Folange
+        </button>
+        <h1 className="text-3xl font-serif">
+          {isBalance ? "Booking balance" : "Appointment checkout"}
+        </h1>
+        <p>Customer details · Review · Payment</p>
+        {loadingUser || loading ? (
+          <p>Loading appointment...</p>
+        ) : !uid ? (
+          <button
+            type="button"
+            className={primary}
+            onClick={() => setShowSignInModal?.(true)}
+          >
+            Sign in to continue
+          </button>
+        ) : error ? (
+          <div role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">
+            {error}
+            <button
+              type="button"
+              className="ml-3 underline"
+              onClick={() => setRetry((n) => n + 1)}
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
+          record && (
+            <>
+              <section className="rounded-2xl border border-[#E6D5A9] bg-white p-5 space-y-2">
+                {!isExisting && record.image && (
+                  <img
+                    src={record.image}
+                    alt={record.name || "Treatment"}
+                    className="w-full h-48 object-cover rounded-xl"
+                  />
+                )}
+                <h2 className="text-xl font-semibold">
+                  {record.name || record.items?.[0]?.name || "Appointment"}
+                </h2>
+                <p>
+                  {isBalance
+                    ? "Outstanding appointment payment"
+                    : isExisting
+                      ? `${record.appointment?.date} at ${record.appointment?.time} (WAT) · ${record.appointment?.duration} minutes`
+                      : `${draft.appointmentDate} at ${draft.appointmentTime} (WAT) · ${record.duration} minutes`}
+                </p>
+                <p>
+                  {isBalance ? "Balance due" : "Total service amount"}:{" "}
+                  {formatNaira(price)}
+                </p>
+                <p className="text-sm">
+                  {isExisting && record.bookingStatus === "Confirmed"
+                    ? "Appointment confirmed."
+                    : "Appointment is confirmed only after verified payment and a valid reservation."}
+                </p>
+              </section>
+              {step === "details" ? (
+                <form
+                  className="bg-white rounded-2xl border border-[#E6D5A9] p-5 space-y-4"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!isValidLocalPhone(contact.phone))
+                      return toast.error(
+                        "Enter a valid 11-digit Nigerian phone number.",
+                      );
+                    setStep("review");
+                  }}
+                >
+                  <h2 className="text-xl font-semibold">Customer details</h2>
+                  {[
+                    ["firstName", "First name", "text"],
+                    ["lastName", "Last name", "text"],
+                    ["email", "Email", "email"],
+                    ["phone", "Phone number", "tel"],
+                  ].map(([key, label, type]) => (
+                    <label key={key} className="block">
+                      {label}
+                      <input
+                        required
+                        type={type}
+                        readOnly={key === "email"}
+                        className={input}
+                        value={contact[key]}
+                        onChange={(e) =>
+                          setContact((old) => ({
+                            ...old,
+                            [key]:
+                              key === "phone"
+                                ? normalizeNgPhoneToLocal(e.target.value)
+                                : e.target.value,
+                          }))
+                        }
+                      />
+                    </label>
+                  ))}
+                  <button className={primary} type="submit">
+                    Review appointment
+                  </button>
+                </form>
+              ) : (
+                <section className="bg-white rounded-2xl border border-[#E6D5A9] p-5 space-y-4">
+                  <h2 className="text-xl font-semibold">Review and payment</h2>
+                  <p>
+                    {contact.firstName} {contact.lastName} · {contact.email} ·{" "}
+                    {contact.phone}
+                  </p>
+                  <button
+                    type="button"
+                    className="underline text-[#8A6517]"
+                    disabled={saving || !!savedBooking || isExisting}
+                    onClick={() => setStep("details")}
+                  >
+                    Edit customer details
+                  </button>
+                  {saveError && (
+                    <p role="alert" className="text-red-700">
+                      {saveError}
+                    </p>
+                  )}
+                  {savedBooking && savedBooking.userId === uid ? (
+                    <div className="space-y-4">
+                      <div className="rounded-xl bg-[#FFFCF7] border border-[#E6D5A9] p-4 space-y-1">
+                        <strong>
+                          Booking reference: {savedBooking.bookingId}
+                        </strong>
+                        <p>Booking status: {savedBooking.bookingStatus}</p>
+                        <p>
+                          Verified service payments:{" "}
+                          {formatNaira(savedBooking.amountPaid)}
+                        </p>
+                        <p>
+                          Outstanding service balance:{" "}
+                          {formatNaira(savedBooking.outstandingBalance)}
+                        </p>
+                      </div>
+                      {activeTransfer?.status === "paid" ? (
+                        <div className="rounded-xl border border-green-200 bg-green-50 p-4 space-y-2">
+                          <strong className="text-green-800">
+                            Payment verified
+                          </strong>
+                          <p>
+                            {formatNaira(activeTransfer.principalAmount)}{" "}
+                            credited toward your service.
+                          </p>
+                          {savedBooking.bookingStatus === "Payment Review" ? (
+                            <p>
+                              Your transfer was received, but the appointment
+                              requires administrator review. Do not send another
+                              payment.
+                            </p>
+                          ) : (
+                            <p>
+                              {savedBooking.outstandingBalance > 0
+                                ? "Your part payment was received."
+                                : "Your service is fully paid."}
+                            </p>
+                          )}
+                          {savedBooking.balancePayment?.enabled &&
+                            savedBooking.outstandingBalance > 0 && (
+                              <button
+                                type="button"
+                                className="w-full rounded-lg bg-[#011B33] py-3 text-white font-bold"
+                                onClick={() =>
+                                  navigate(
+                                    `/checkout?mode=booking-balance&bookingId=${encodeURIComponent(savedBooking.bookingId)}`,
+                                    {
+                                      state: {
+                                        mode: "booking-balance",
+                                        bookingId: savedBooking.bookingId,
+                                      },
+                                    },
+                                  )
+                                }
+                              >
+                                Pay outstanding balance
+                              </button>
+                            )}
+                        </div>
+                      ) : activeTransfer?.status === "pending_bank_transfer" &&
+                        Date.parse(activeTransfer.expiresAt) > bookingClock &&
+                        /^\d{10}$/.test(activeTransfer.accountNumber || "") ? (
+                        <div className="rounded-xl border border-blue-200 bg-blue-50 p-5 space-y-3">
+                          <h3 className="text-xl font-bold">
+                            Your Paystack transfer account is ready
+                          </h3>
+                          <p className="text-sm">
+                            Transfer the exact amount to this temporary account.
+                            It is valid only for this payment.
+                          </p>
+                          <div>
+                            <p className="text-xs">
+                              Amount to transfer (including payment charge)
+                            </p>
+                            <strong className="text-2xl">
+                              {formatNaira(activeTransfer.amount)}
+                            </strong>
+                          </div>
+                          <div>
+                            <p className="text-xs">Bank</p>
+                            <strong>{activeTransfer.bankName}</strong>
+                          </div>
+                          <div>
+                            <p className="text-xs">Account name</p>
+                            <strong>{activeTransfer.accountName}</strong>
+                          </div>
+                          <div>
+                            <p className="text-xs">Account number</p>
+                            <div className="flex items-center gap-3">
+                              <strong className="text-2xl font-mono">
+                                {activeTransfer.accountNumber}
+                              </strong>
+                              <button
+                                type="button"
+                                className="underline"
+                                onClick={async () => {
+                                  try {
+                                    await navigator.clipboard.writeText(
+                                      activeTransfer.accountNumber,
+                                    );
+                                    toast.success("Account number copied");
+                                  } catch (_) {
+                                    toast.error(
+                                      "Unable to copy. Select the number manually.",
+                                    );
+                                  }
+                                }}
+                              >
+                                <FaCopy aria-hidden="true" /> Copy
+                              </button>
+                            </div>
+                          </div>
+                          {activeTransfer.narration && (
+                            <div>
+                              <p className="text-xs">Transfer narration</p>
+                              <strong>{activeTransfer.narration}</strong>
+                            </div>
+                          )}
+                          <p className="text-sm">
+                            Expires:{" "}
+                            {new Date(activeTransfer.expiresAt).toLocaleString(
+                              "en-NG",
+                              { timeZone: "Africa/Lagos" },
+                            )}{" "}
+                            (WAT)
+                          </p>
+                          <p
+                            role="status"
+                            className="text-sm font-semibold text-blue-800"
+                          >
+                            Waiting for automatic bank confirmation. Do not
+                            transfer twice.
+                          </p>
+                        </div>
+                      ) : activeTransfer?.status === "review_required" ? (
+                        <p role="alert" className="text-red-700">
+                          This payment requires administrator review. Do not
+                          send another transfer.
+                        </p>
+                      ) : (
+                        <div className="space-y-2">
+                          <p className="text-sm">
+                            {activeTransfer?.status === "awaiting_webhook"
+                              ? "Paystack reports a successful charge; waiting for secure webhook confirmation."
+                              : transferPending
+                                ? "Payment account status is pending or expired. Check the same request before transferring."
+                                : "Your booking is saved. Continue to generate a transfer account."}
+                          </p>
+                          <button
+                            type="button"
+                            disabled={saving || !methods?.PAYSTACK_DVA}
+                            onClick={resumeBookingTransfer}
+                            className="w-full rounded-lg bg-[#011B33] py-4 text-lg text-white font-bold disabled:opacity-50"
+                          >
+                            {saving
+                              ? "Checking Paystack..."
+                              : transferPending
+                                ? "Check payment account status"
+                                : "Continue with Paystack"}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={
+                        saving || !methods?.PAYSTACK_DVA || !(price > 0)
+                      }
+                      onClick={openAmountOptions}
+                      className="w-full rounded-lg px-6 py-4 text-lg font-bold text-white bg-[#011B33] hover:bg-[#0B2A45] transition disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {saving
+                        ? "Saving booking..."
+                        : methods?.PAYSTACK_DVA
+                          ? "Pay with Paystack"
+                          : "Paystack unavailable"}
+                    </button>
+                  )}
+                  <p className="text-sm">
+                    Paystack is the only payment method. A saved booking is not
+                    proof of payment. Your shopping bag remains unchanged.
+                  </p>
+                </section>
+              )}
+            </>
+          )
+        )}
+      </div>
+      {showAmountModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Choose Paystack payment amount"
+          className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-black/50"
+          onClick={() => setShowAmountModal(false)}
+        >
+          <div
+            className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={() => setShowAmountModal(false)}
+              className="absolute right-4 top-4"
+            >
+              <FaTimes />
+            </button>
+            <h3 className="text-xl font-bold mb-2">Pay with Paystack</h3>
+            <p className="text-sm mb-4">Choose how much you want to pay now.</p>
+            <div className="rounded-lg border bg-[#FFFCF7] p-4 mb-4">
+              <p className="text-sm">Outstanding service amount</p>
+              <p className="text-2xl font-bold">{formatNaira(price)}</p>
+            </div>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() =>
+                createPendingBooking("PAYSTACK_DVA", price, "full")
+              }
+              className="w-full rounded-lg bg-[#0BA4DB] hover:bg-[#078FC0] text-white font-bold py-3"
+            >
+              Pay Full Amount — {formatNaira(price + calcPaystackVat(price))}
+            </button>
+            {allowPartPayment && (
+              <>
+                <div className="my-4 text-center text-sm text-gray-500">OR</div>
+                <label
+                  htmlFor="booking-part-amount"
+                  className="block font-semibold mb-2"
+                >
+                  Enter Part Payment (₦)
+                </label>
+                <input
+                  id="booking-part-amount"
+                  type="number"
+                  min="1"
+                  step="1"
+                  inputMode="numeric"
+                  value={partAmount}
+                  onChange={(e) => setPartAmount(e.target.value)}
+                  placeholder="e.g. 5000"
+                  className={input}
+                />
+                {validPart ? (
+                  <div className="my-3 text-sm space-y-1">
+                    <p>
+                      Payment charge:{" "}
+                      {formatNaira(calcPaystackVat(selectedPart))}
+                    </p>
+                    <p>
+                      Amount to transfer:{" "}
+                      <strong>
+                        {formatNaira(
+                          selectedPart + calcPaystackVat(selectedPart),
+                        )}
+                      </strong>
+                    </p>
+                    <p>
+                      Balance after verified payment:{" "}
+                      <strong>{formatNaira(price - selectedPart)}</strong>
+                    </p>
+                  </div>
+                ) : (
+                  <p className="my-3 text-sm text-gray-500">
+                    Enter a positive whole-naira amount below the outstanding
+                    service amount.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  disabled={saving || !validPart}
+                  onClick={() =>
+                    createPendingBooking("PAYSTACK_DVA", selectedPart, "part")
+                  }
+                  className="w-full rounded-lg bg-[#011B33] text-white font-bold py-3 disabled:opacity-50"
+                >
+                  Continue with{" "}
+                  {validPart
+                    ? formatNaira(selectedPart + calcPaystackVat(selectedPart))
+                    : "Part Payment"}
+                </button>
+              </>
+            )}
+            <p className="mt-4 text-xs text-gray-600">
+              The selected amount plus the payment charge is used to request a
+              temporary Paystack transfer account. Only a verified transfer
+              reduces the service balance.
+            </p>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}
+
+// Mount only the matching checkout. Product restore, polling and cart operations
+// never execute for appointment modes, including unknown booking-prefixed modes.
+function CheckoutPage() {
+  const location = useLocation();
+  const [params] = useSearchParams();
+  const queryMode = String(params.get("mode") || "").toLowerCase();
+  const stateMode = String(location.state?.mode || "").toLowerCase();
+  const bookingMode = [queryMode, stateMode].find((mode) =>
+    mode.startsWith("booking"),
+  );
+  if (bookingMode) {
+    if (
+      !["booking", "booking-balance"].includes(bookingMode) ||
+      (queryMode && stateMode && queryMode !== stateMode)
+    ) {
+      return (
+        <main className="pt-32 pb-24 text-center">
+          Invalid appointment checkout mode. <a href="/#spa">Return to Spa</a>
+        </main>
+      );
+    }
+    return (
+      <BookingCheckoutMode
+        key={`${bookingMode}:${location.key}`}
+        mode={bookingMode}
+      />
+    );
+  }
+  return <ProductCheckoutPage />;
+}
 
 export default CheckoutPage;

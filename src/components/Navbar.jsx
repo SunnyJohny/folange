@@ -1,5 +1,12 @@
 
+
+
+
+
+
+
 import { useEffect, useState, useRef } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import { AiFillEyeInvisible, AiFillEye } from "react-icons/ai";
 import { FaGoogle, FaFacebook } from "react-icons/fa";
 import { FaBarsStaggered, FaXmark, FaEnvelope, FaBagShopping } from "react-icons/fa6";
@@ -31,6 +38,7 @@ const SECTION_ALIASES = {
   home: ["home", "hero"],
   about: ["about", "about-us", "aboutUs"],
   services: ["services", "our-services"],
+  spa: ["spa"],
   store: ["store", "products", "shop", "cookingitems", "cooking-items", "cookingItems"],
   academy: ["academy", "training", "courses"],
   gallery: ["gallery", "galary", "galery"],
@@ -39,6 +47,8 @@ const SECTION_ALIASES = {
 };
 
 const Navbar = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
   const headerRef = useRef(null);
   const [headerHeight, setHeaderHeight] = useState(0);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -348,6 +358,11 @@ const Navbar = () => {
         setShowSignUpModal(false);
         setShowSignInModal(true);
       }
+      return;
+    }
+
+    if (location.pathname !== "/") {
+      navigate(`/#${path}`);
       return;
     }
 
@@ -756,7 +771,7 @@ const Navbar = () => {
     { link: "Gallery", path: "gallery" },
     { link: "About", path: "about" },
     { link: "Services", path: "services" },
-    { link: "Spa", path: "services" },
+    { link: "Spa", path: "spa" },
     { link: "FAQ", path: "faq" },
     { link: "Contact", path: "contact" },
     { link: "Profile", path: "profile" },
@@ -884,7 +899,7 @@ const Navbar = () => {
             </button>
 
             <a
-              href="#home"
+              href="/#home"
               onClick={(event) => handleScrollAdjust(event, "home")}
               aria-label="Folange Beauty Lounge home"
               className="folange-nav-link flex items-center justify-center gap-3 justify-self-center lg:justify-start"
@@ -988,7 +1003,7 @@ const Navbar = () => {
               {navItems.map(({ link, path }) => (
                 <li key={`${link}-${path}`}>
                   <a
-                    href={`#${path}`}
+                    href={`/#${path}`}
                     onClick={(event) => handleScrollAdjust(event, path)}
                     className="folange-nav-link relative block pb-1 text-xs font-medium uppercase tracking-widest text-[#534735] transition hover:text-[#8A6517] after:absolute after:inset-x-0 after:bottom-0 after:h-px after:origin-left after:scale-x-0 after:bg-[#D4AF37] after:transition-transform hover:after:scale-x-100"
                   >
@@ -1070,7 +1085,7 @@ const Navbar = () => {
           >
             <div className="flex items-center justify-between border-b border-[#EADFCB] p-5">
               <a
-                href="#home"
+                href="/#home"
                 onClick={(event) => handleScrollAdjust(event, "home")}
                 className="folange-nav-link flex items-center gap-3"
               >
@@ -1113,7 +1128,7 @@ const Navbar = () => {
                 {navItems.map(({ link, path }) => (
                   <li key={`${link}-${path}`}>
                     <a
-                      href={`#${path}`}
+                      href={`/#${path}`}
                       onClick={(event) => handleScrollAdjust(event, path)}
                       className="folange-nav-link block rounded-lg px-3 py-3 text-sm font-medium uppercase tracking-wider text-[#534735] transition hover:bg-[#F3E9D7] hover:text-[#8A6517]"
                     >
@@ -1756,3 +1771,7 @@ const Navbar = () => {
 };
 
 export default Navbar;
+
+
+
+
