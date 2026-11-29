@@ -1,4 +1,11 @@
-// netlify/functions/folange-paystack-webhook.js
+
+
+
+
+
+
+
+// netlify/functions/paystack-webhook.js
 const crypto = require("crypto");
 const admin = require("firebase-admin");
 // ============================================================
@@ -652,7 +659,113 @@ const findAssignedPaymentForCharge = async ({
   }
   return { status: "found", assignment: exactAmountMatches[0] };
 };
+// ============================================================
+// TRANSACTION-SPECIFIC BOOKING PAYSTACK TRANSFERS
+// Never match these payments by reusable DVA, customer email or amount alone.
+// ============================================================
+const BOOKING_TRANSFER_PREFIX = "FOLANGE-BKG-";
+const bookingTransferMinor = (value) => {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
+  const minor = Math.round(value * 100);
+  return Number.isSafeInteger(minor) && Math.abs(value * 100 - minor) < 0.00001 ? minor : null;
+};
+
+async function processBookingTransferSuccess(data) {
+  const reference = cleanString(data?.reference);
+  const transactionId = cleanString(data?.id);
+  const amountMinor = Number(data?.amount);
+  if (!/^FOLANGE-BKG-[a-f0-9]{32}$/.test(reference) || !transactionId || data?.status !== "success" || data?.domain !== "live" || data?.currency !== "NGN" || data?.channel !== "bank_transfer" || !Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new Error("Invalid signed booking transfer event.");
+  const db = getFirebaseAdmin().firestore();
+  const aRef = db.doc(`folange/main/paystackDvaAssignments/${reference}`);
+  const tRef = db.doc(`folange/main/paystack_transactions/${reference}`);
+  const idRef = db.doc(`folange/main/paystackBookingChargeIds/${crypto.createHash("sha256").update(transactionId).digest("hex")}`);
+  const stamp = admin.firestore.FieldValue.serverTimestamp();
+  const paidAtMs = Date.parse(data.paid_at || data.paidAt || "");
+  return db.runTransaction(async (tx) => {
+    const aSnap = await tx.get(aRef);
+    const tSnap = await tx.get(tRef);
+    const idSnap = await tx.get(idRef);
+    if (tSnap.exists && ["success", "booking_review_required"].includes(tSnap.data()?.status)) return { handled: true, reason: "transaction_already_recorded", transactionReference: reference };
+    const a = aSnap.data() || {};
+    let identity = null;
+    try { if (aSnap.exists) identity = getBookingAssignmentIdentity({ data: a }); } catch (_) { /* Quarantine invalid internal identity. */ }
+    const entry = { ...(identity || {}), provider: "PAYSTACK_TRANSFER", environment: "live", transactionId, transactionReference: reference, assignmentKey: reference, amountMinor, receivedAmount: amountMinor / 100, currency: "NGN", customerEmail: normalizeEmail(data.customer?.email), paystackPaidAt: cleanString(data.paid_at || data.paidAt) || null, updatedAt: stamp };
+    let reviewBookingRef = null;
+    const review = (reason) => {
+      tx.set(tRef, { ...entry, status: "booking_review_required", reason }, { merge: true });
+      if (reviewBookingRef) {
+        tx.update(reviewBookingRef, { "bookingTransfer.status": "review_required", "bookingTransfer.reviewReason": reason, "checkoutState.pendingVA": false, updatedAt: stamp });
+        tx.update(aRef, { status: "pwt_review_required", assignmentStatus: "pwt_review_required", updatedAt: stamp });
+      }
+      // Do not claim an already recorded Paystack ID for a different reference.
+      if (!idSnap.exists) tx.create(idRef, { reference, status: "review_required", createdAt: stamp });
+      return { handled: false, reason, transactionReference: reference };
+    };
+    if (idSnap.exists && idSnap.data()?.reference !== reference) return review("duplicate_transaction_id");
+    if (!identity || a.reference !== reference || a.provider !== "PAYSTACK_TRANSFER" || a.environment !== "live" || a.currency !== "NGN") return review("missing_or_invalid_booking_intent");
+    const bookingRef = db.doc(identity.bookingPath);
+    const bSnap = await tx.get(bookingRef);
+    const b = bSnap.data() || {};
+    if (bSnap.exists && b.storeId === "folange" && b.userId === identity.userId && b.bookingId === identity.bookingId && b.bookingPath === identity.bookingPath && b.bookingTransfer?.reference === reference && b.bookingTransfer?.status !== "paid") reviewBookingRef = bookingRef;
+    const initial = identity.paymentMode === "booking";
+    let slotRef = null;
+    let slotSnap = null;
+    if (initial && /^\d{4}-\d{2}-\d{2}$/.test(a.slotDate || "")) {
+      slotRef = db.doc(`folange/main/bookingSlotLocks/${a.slotDate}`);
+      slotSnap = await tx.get(slotRef);
+    }
+    const total = bookingTransferMinor(b.totalAmount);
+    const previous = bookingTransferMinor(b.amountPaid);
+    const remaining = bookingTransferMinor(b.outstandingBalance);
+    const principal = a.principalMinor;
+    const fee = a.feeMinor;
+    if (!bSnap.exists || b.storeId !== "folange" || b.bookingPath !== identity.bookingPath || b.userId !== identity.userId || b.bookingId !== identity.bookingId || b.bookingTransfer?.reference !== reference || b.bookingTransfer?.paymentMode !== identity.paymentMode || b.payment?.currency !== "NGN" || ["Cancelled", "Expired", "No Show"].includes(b.bookingStatus) || !["pwt_preparing", "pwt_assigned", "pwt_unknown", "pwt_awaiting_webhook"].includes(a.status)) return review("booking_intent_no_longer_active");
+    if (normalizeEmail(a.customer?.email) !== normalizeEmail(data.customer?.email) || normalizeEmail(b.customer?.email) !== normalizeEmail(a.customer?.email) || !Number.isFinite(paidAtMs) || paidAtMs < a.requestedAtMs - 60000 || !Number.isSafeInteger(principal) || principal <= 0 || !Number.isSafeInteger(fee) || fee < 0 || fee !== Math.round(Math.min(principal / 100 * 0.01, 300)) * 100 || amountMinor !== a.expectedAmountMinor || principal + fee !== amountMinor || previous === null || total === null || remaining === null || total - previous !== remaining || previous !== a.paidPrincipalBeforeMinor || principal > remaining || (initial ? previous !== 0 || b.bookingStatus !== "Pending Payment" : previous <= 0 || b.balancePayment?.enabled !== true || !["Confirmed", "Checked In", "In Progress", "Completed"].includes(b.bookingStatus))) return review("booking_amount_identity_or_state_mismatch");
+    const paid = previous + principal;
+    const outstanding = total - paid;
+    let slotConfirmed = !initial;
+    let slots = slotSnap?.data()?.slots || [];
+    if (initial && slotRef && Array.isArray(slots)) {
+      const own = slots.find((s) => s.bookingPath === identity.bookingPath && s.reference === reference);
+      slotConfirmed = Boolean(own && a.slotDate === b.appointment?.date && own.start === Date.parse(`${b.appointment?.date}T${b.appointment?.time}:00+01:00`) && own.end === own.start + b.appointment.duration * 60000 && paidAtMs <= own.holdUntil && Date.now() < own.start && !slots.some((s) => s.bookingPath !== identity.bookingPath && own.start < s.end && own.end > s.start && (s.confirmed === true || s.holdUntil > Date.now())));
+      if (slotConfirmed) {
+        slots = slots.map((s) => s.reference === reference && s.bookingPath === identity.bookingPath ? { ...s, confirmed: true } : s);
+        tx.update(slotRef, { slots, updatedAt: stamp });
+      }
+    }
+    const nextStatus = outstanding === 0 ? "Paid" : "Partial";
+    const nextBookingStatus = initial ? (slotConfirmed ? "Confirmed" : "Payment Review") : b.bookingStatus;
+    const history = { provider: "PAYSTACK_TRANSFER", paymentMode: identity.paymentMode, transactionId, transactionReference: reference, principalAmount: principal / 100, paymentCharge: fee / 100, receivedAmount: amountMinor / 100, amountPaid: paid / 100, outstandingBalance: outstanding / 100, currency: "NGN", paystackPaidAt: new Date(paidAtMs).toISOString() };
+    const priorGross = bookingTransferMinor(b.payment?.receivedAmount ?? 0);
+    const priorFees = bookingTransferMinor(b.payment?.chargesCollected ?? 0);
+    const balancePaid = bookingTransferMinor(b.balancePayment?.amountPaid ?? 0);
+    // Validate historical accounting before writing; never double-credit fees.
+    if (priorGross === null || priorFees === null || balancePaid === null || !Number.isSafeInteger(priorGross + amountMinor) || !Number.isSafeInteger(priorFees + fee)) throw new Error("Booking cumulative accounting requires review.");
+    const update = {
+      amountPaid: paid / 100, outstandingBalance: outstanding / 100, bookingStatus: nextBookingStatus,
+      "payment.provider": "PAYSTACK_TRANSFER", "payment.environment": "live", "payment.status": nextStatus, "payment.state": outstanding === 0 ? "paid" : "partial", "payment.amountPaid": paid / 100, "payment.outstanding": outstanding / 100,
+      "payment.receivedAmount": (priorGross + amountMinor) / 100, "payment.chargesCollected": (priorFees + fee) / 100, "payment.paidAt": stamp, "payment.paystackTransactionId": transactionId, "payment.paystackTransactionReference": reference,
+      "payment.accountNumber": cleanString(a.accountNumber || b.bookingTransfer.accountNumber) || null,
+      "payment.inflow": { source: "paystack-webhook", provider: "PAYSTACK_TRANSFER", paidTotal: paid / 100, amountPaid: paid / 100, outstanding: outstanding / 100, receivedAmount: amountMinor / 100, transactionId, transactionReference: reference },
+      "bookingTransfer.status": "paid", "bookingTransfer.transactionId": transactionId, "bookingTransfer.paidAt": stamp, "checkoutState.pendingVA": false,
+      "balancePayment.enabled": outstanding > 0 && slotConfirmed, "balancePayment.amount": outstanding / 100, "balancePayment.amountPaid": (balancePaid + (initial ? 0 : principal)) / 100,
+      paymentHistory: admin.firestore.FieldValue.arrayUnion(history), updatedAt: stamp,
+    };
+    if (initial && slotConfirmed) update["appointment.status"] = "Confirmed";
+    if (!slotConfirmed) update["bookingTransfer.reviewReason"] = "appointment_hold_expired_or_conflicted";
+    tx.update(bookingRef, update);
+    tx.update(aRef, { status: "pwt_paid", assignmentStatus: "pwt_paid", paymentStatus: "paid", chargeStatus: "success", transactionId, paidAmount: amountMinor / 100, principalPaid: principal / 100, paidAt: stamp, updatedAt: stamp });
+    tx.set(tRef, { ...entry, ...history, status: "success", expectedAmount: amountMinor / 100, obligationTotal: total / 100, slotConfirmed, appointmentReviewRequired: !slotConfirmed, processedAt: stamp }, { merge: true });
+    if (!idSnap.exists) tx.create(idRef, { reference, status: "success", createdAt: stamp });
+    return { handled: true, transactionReference: reference, appointmentReviewRequired: !slotConfirmed };
+  });
+}
+
 const processChargeSuccess = async (data) => {
+  // Route temporary booking accounts BEFORE all reusable DVA matching.
+  if (cleanString(data?.reference).startsWith(BOOKING_TRANSFER_PREFIX)) {
+    return processBookingTransferSuccess(data);
+  }
   const firebase = getFirebaseAdmin();
   const db = firebase.firestore();
   const transactionId =
@@ -1317,7 +1430,7 @@ exports.handler = async (event) => {
   // Paystack signs the original payload.
   // Signature verification therefore happens before JSON.parse.
   // ==========================================================
-  const rawBody = event.body || "";
+  const rawBody = event.isBase64Encoded ? Buffer.from(event.body || "", "base64") : (event.body || "");
   const signature =
     event.headers?.["x-paystack-signature"] ||
     event.headers?.["X-Paystack-Signature"] ||
@@ -1417,7 +1530,7 @@ exports.handler = async (event) => {
   // SUCCESSFUL PAYSTACK DVA PAYMENT
   // ==========================================================
   if (eventType === "charge.success") {
-    console.log("Paystack charge.success received:", data);
+    console.log("Paystack charge.success received:", cleanString(data?.reference));
     try {
       const result = await processChargeSuccess(data);
       if (!result.handled) {
@@ -1457,3 +1570,7 @@ exports.handler = async (event) => {
     ignored: true,
   });
 };
+
+
+
+
