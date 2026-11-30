@@ -35,7 +35,7 @@ const Dashboard = () => {
   );
   const bookingCount = !currentUser?.uid ? 0 : bookingsLoading && !bookingsLoaded ? "Loading…" : bookingsError && !bookingsLoaded ? "Unavailable" : bookingsLoaded ? visibleBookings.length : "—";
   /* ---------------- ORDER-BASED CALCULATIONS ---------------- */
-  // ðŸ”¹ Total sales (ALL orders, paid + pending)
+  // 🔹 Total sales (ALL orders, paid + pending)
   const totalSales = (orders || []).reduce(
     (sum, o) => sum + (Number(o.totalAmount) || 0),
     0
@@ -44,7 +44,7 @@ const Dashboard = () => {
   const totalPaymentsReceived = (orders || [])
     .filter((o) => o.payment?.status === "Paid" || o.payment?.status === "Success")
     .reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
-  // ðŸ”¹ Customer personal transactions
+  // 🔹 Customer personal transactions
   const myTransactions = (orders || [])
     .filter((o) => o.userId === currentUser?.uid)
     .reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
@@ -300,7 +300,7 @@ const Modal = ({ close, children, title = "Folange Dashboard" }) => (
         className="absolute right-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-[#E7D8B8] bg-white text-xl font-bold text-[#8A6517] transition-colors hover:bg-[#F3E9D7]"
         aria-label="Close dashboard modal"
       >
-        âœ•
+        ✕
       </button>
       <div className="flex-1 overflow-y-auto bg-[#FFFCF7] px-4 pb-6 pt-5 sm:px-6">
         {children}

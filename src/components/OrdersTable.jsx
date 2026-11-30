@@ -2109,7 +2109,7 @@ const OrdersTable = ({ onClose }) => {
             onClick={handlePrintAllOrders}
             className="bg-[#8A6517] text-white px-3 py-2 rounded text-sm"
           >
-            ðŸ–¨ï¸ Print Orders
+            🖨 Print Orders
           </button>
         </div>
       </div>
@@ -2557,7 +2557,7 @@ const OrdersTable = ({ onClose }) => {
                     <div key={i} style={{ marginBottom: "6px" }}>
                       <div style={{ display: "flex", justifyContent: "space-between" }}>
                         <span>
-                          {getItemDisplayName(item)} Ã— {item.quantity}
+                          {getItemDisplayName(item)} × {item.quantity}
                         </span>
                         <span>
                           ₦
@@ -2639,7 +2639,7 @@ const OrdersTable = ({ onClose }) => {
                     onClick={handleThermalPrint}
                     className="bg-[#8A6517] text-white w-full py-2 rounded"
                   >
-                    ðŸ–¨ï¸ Print Receipt
+                    🖨 Print Receipt
                   </button>
 
                   <button

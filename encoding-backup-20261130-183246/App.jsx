@@ -1,11 +1,6 @@
-
 // src/App.js
 
-import React, {
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import {
   BrowserRouter as Router,
@@ -66,10 +61,7 @@ import GalleryManager from "./components/GalleryManager";
 // ============================================================
 
 const SECTION_ALIASES = {
-  home: [
-    "home",
-    "hero",
-  ],
+  home: ["home", "hero"],
 
   store: [
     "store",
@@ -80,48 +72,21 @@ const SECTION_ALIASES = {
     "cookingItems",
   ],
 
-  about: [
-    "about",
-    "about-us",
-    "aboutUs",
-  ],
+  about: ["about", "about-us", "aboutUs"],
 
-  spa: [
-    "spa",
-    "spa-treatments",
-    "wellness",
-  ],
+  spa: ["spa", "spa-treatments", "wellness"],
 
-  services: [
-    "services",
-    "beauty-services",
-    "beautyServices",
-    "our-services",
-  ],
+  services: ["services", "beauty-services", "beautyServices", "our-services"],
 
-  gallery: [
-    "gallery",
-    "galary",
-    "galery",
-  ],
+  gallery: ["gallery", "galary", "galery"],
 
-  faq: [
-    "faq",
-    "faqs",
-  ],
+  faq: ["faq", "faqs"],
 
-  contact: [
-    "contact",
-    "contact-us",
-  ],
+  contact: ["contact", "contact-us"],
 
-  orders: [
-    "orders",
-  ],
+  orders: ["orders"],
 
-  testimonials: [
-    "testimonials",
-  ],
+  testimonials: ["testimonials"],
 };
 
 // ============================================================
@@ -137,18 +102,13 @@ function resolveSectionId(value) {
     return "";
   }
 
-  const matchedSection = Object.entries(
-    SECTION_ALIASES
-  ).find(([key, aliases]) => {
-    return (
-      key === sectionId ||
-      aliases.includes(sectionId)
-    );
-  });
+  const matchedSection = Object.entries(SECTION_ALIASES).find(
+    ([key, aliases]) => {
+      return key === sectionId || aliases.includes(sectionId);
+    },
+  );
 
-  return matchedSection
-    ? matchedSection[0]
-    : sectionId;
+  return matchedSection ? matchedSection[0] : sectionId;
 }
 
 // ============================================================
@@ -158,13 +118,9 @@ function resolveSectionId(value) {
 function findSectionElement(sectionId) {
   const resolvedId = resolveSectionId(sectionId);
 
-  const possibleIds =
-    SECTION_ALIASES[resolvedId] ||
-    [resolvedId];
+  const possibleIds = SECTION_ALIASES[resolvedId] || [resolvedId];
 
-  return possibleIds
-    .map((id) => document.getElementById(id))
-    .find(Boolean);
+  return possibleIds.map((id) => document.getElementById(id)).find(Boolean);
 }
 
 // ============================================================
@@ -182,14 +138,10 @@ function scrollToSection(sectionId) {
 
   const header = document.querySelector("header");
 
-  const headerHeight =
-    header?.getBoundingClientRect().height || 80;
+  const headerHeight = header?.getBoundingClientRect().height || 80;
 
   const top = target
-    ? target.getBoundingClientRect().top +
-      window.scrollY -
-      headerHeight -
-      12
+    ? target.getBoundingClientRect().top + window.scrollY - headerHeight - 12
     : 0;
 
   window.scrollTo({
@@ -222,18 +174,13 @@ function scrollToSection(sectionId) {
 //
 // ============================================================
 
-function DeferredCatalogue({
-  sectionId,
-  title,
-  description,
-  children,
-}) {
+function DeferredCatalogue({ sectionId, title, description, children }) {
   const sectionRef = useRef(null);
 
   const { hash } = useLocation();
 
   const [hasLoaded, setHasLoaded] = useState(
-    () => resolveSectionId(hash) === sectionId
+    () => resolveSectionId(hash) === sectionId,
   );
 
   // ==========================================================
@@ -241,9 +188,7 @@ function DeferredCatalogue({
   // ==========================================================
 
   useEffect(() => {
-    if (
-      resolveSectionId(hash) === sectionId
-    ) {
+    if (resolveSectionId(hash) === sectionId) {
       setHasLoaded(true);
     }
   }, [hash, sectionId]);
@@ -264,19 +209,14 @@ function DeferredCatalogue({
     }
 
     // Browser fallback
-    if (
-      typeof IntersectionObserver ===
-      "undefined"
-    ) {
+    if (typeof IntersectionObserver === "undefined") {
       setHasLoaded(true);
       return;
     }
 
     const observer = new IntersectionObserver(
       (entries) => {
-        const isVisible = entries.some(
-          (entry) => entry.isIntersecting
-        );
+        const isVisible = entries.some((entry) => entry.isIntersecting);
 
         if (isVisible) {
           setHasLoaded(true);
@@ -286,7 +226,7 @@ function DeferredCatalogue({
       {
         rootMargin: "300px 0px",
         threshold: 0,
-      }
+      },
     );
 
     observer.observe(element);
@@ -301,30 +241,20 @@ function DeferredCatalogue({
   // ==========================================================
 
   return (
-    <div
-      id={sectionId}
-      ref={sectionRef}
-      className="scroll-mt-40"
-    >
+    <div id={sectionId} ref={sectionRef} className="scroll-mt-40">
       {hasLoaded ? (
         children
       ) : (
         <div className="bg-[#FFFCF7] py-16 px-4 text-center">
-
           <p className="text-xs uppercase tracking-widest text-[#8A6517]">
             Folange Beauty Lounge
           </p>
 
-          <h2 className="text-3xl font-serif text-[#3F3528] mt-3">
-            {title}
-          </h2>
+          <h2 className="text-3xl font-serif text-[#3F3528] mt-3">{title}</h2>
 
           <div className="h-1 w-12 rounded-full bg-[#8A6517] mx-auto mt-4" />
 
-          <p className="text-[#7D7262] mt-3">
-            {description}
-          </p>
-
+          <p className="text-[#7D7262] mt-3">{description}</p>
         </div>
       )}
     </div>
@@ -381,11 +311,9 @@ function SectionNavigation() {
       return;
     }
 
-    const frame = window.requestAnimationFrame(
-      () => {
-        scrollToSection(sectionId);
-      }
-    );
+    const frame = window.requestAnimationFrame(() => {
+      scrollToSection(sectionId);
+    });
 
     return () => {
       window.cancelAnimationFrame(frame);
@@ -400,11 +328,8 @@ function SectionNavigation() {
 // ============================================================
 
 function App() {
-  const {
-    showCredentialsModal,
-    newAccount,
-    closeCredentialsModal,
-  } = useMyContext();
+  const { showCredentialsModal, newAccount, closeCredentialsModal } =
+    useMyContext();
 
   // ==========================================================
   // BOTTOM NAVIGATION
@@ -441,9 +366,7 @@ function App() {
     // currently on another route.
 
     if (window.location.pathname !== "/") {
-      window.location.assign(
-        `/#${resolveSectionId(sectionId)}`
-      );
+      window.location.assign(`/#${resolveSectionId(sectionId)}`);
 
       return;
     }
@@ -454,11 +377,11 @@ function App() {
       window.history.replaceState(
         window.history.state,
         "",
-        `#${resolveSectionId(sectionId)}`
+        `#${resolveSectionId(sectionId)}`,
       );
     } else {
       console.warn(
-        `Bottom navigation target with id "${sectionId}" was not found.`
+        `Bottom navigation target with id "${sectionId}" was not found.`,
       );
     }
   };
@@ -469,7 +392,6 @@ function App() {
 
   return (
     <Router>
-
       {/* Persistent navigation */}
       <Navbar />
 
@@ -477,7 +399,6 @@ function App() {
       <SectionNavigation />
 
       <Routes>
-
         {/* ==================================================
             HOME PAGE
         ================================================== */}
@@ -486,7 +407,6 @@ function App() {
           path="/"
           element={
             <div className="bg-[#FFFCF7] pt-28 pb-20">
-
               {/* Hero section */}
               <Hero />
 
@@ -512,10 +432,7 @@ function App() {
               <AboutUs />
 
               {/* FAQ Section */}
-              <section
-                id="faq"
-                className="scroll-mt-24"
-              >
+              <section id="faq" className="scroll-mt-24">
                 <FAQ />
               </section>
 
@@ -524,7 +441,6 @@ function App() {
 
               {/* Footer */}
               <Footer />
-
             </div>
           }
         />
@@ -534,16 +450,10 @@ function App() {
         ================================================== */}
 
         {/* Public shareable product page */}
-        <Route
-          path="/item/:id"
-          element={<PublicItemDetail />}
-        />
+        <Route path="/item/:id" element={<PublicItemDetail />} />
 
         {/* Internal product details */}
-        <Route
-          path="/product/:itemId"
-          element={<CookingItemDetail />}
-        />
+        <Route path="/product/:itemId" element={<CookingItemDetail />} />
 
         {/* ==================================================
             CHECKOUT
@@ -567,45 +477,27 @@ function App() {
           CheckoutPage.jsx without creating another route.
         */}
 
-        <Route
-          path="/checkout"
-          element={<CheckoutPage />}
-        />
+        <Route path="/checkout" element={<CheckoutPage />} />
 
         {/* ==================================================
             PAYMENT
         ================================================== */}
 
-        <Route
-          path="/payment"
-          element={<PaymentPage />}
-        />
+        <Route path="/payment" element={<PaymentPage />} />
 
         {/* Payment callback */}
-        <Route
-          path="/payment/callback"
-          element={<PaymentCallback />}
-        />
+        <Route path="/payment/callback" element={<PaymentCallback />} />
 
         {/* Temporary payment callback test route */}
-        <Route
-          path="/payment/callback/test"
-          element={<PaymentCallback />}
-        />
+        <Route path="/payment/callback/test" element={<PaymentCallback />} />
 
         {/* ==================================================
             INVENTORY & ADMIN
         ================================================== */}
 
-        <Route
-          path="/inventory"
-          element={<InventoryPage />}
-        />
+        <Route path="/inventory" element={<InventoryPage />} />
 
-        <Route
-          path="/admin/edit-product/:id"
-          element={<EditProduct />}
-        />
+        <Route path="/admin/edit-product/:id" element={<EditProduct />} />
 
         {/* ==================================================
             GALLERY MANAGEMENT
@@ -613,16 +505,13 @@ function App() {
 
         {/* Retain existing gallery upload/manage page */}
         {/* Gallery management temporarily disabled */}
-
       </Routes>
 
       {/* ====================================================
           BOTTOM NAVIGATION
       ==================================================== */}
 
-      <BottomNav
-        onNavigate={handleBottomNavClick}
-      />
+      <BottomNav onNavigate={handleBottomNavClick} />
 
       {/* ====================================================
           CREDENTIALS MODAL
@@ -639,13 +528,11 @@ function App() {
           window.location.href = "/checkout";
         }}
       />
-
     </Router>
   );
 }
 
 export default App;
-
 
 const DeferredGallery = () => {
   const ref = React.useRef(null);
@@ -666,7 +553,7 @@ const DeferredGallery = () => {
           observer.disconnect();
         }
       },
-      { rootMargin: "300px" }
+      { rootMargin: "300px" },
     );
 
     observer.observe(ref.current);
@@ -675,12 +562,11 @@ const DeferredGallery = () => {
 
   return (
     <div ref={ref}>
-      {ready ? <Gallery /> : (
+      {ready ? (
+        <Gallery />
+      ) : (
         <section id="gallery" className="min-h-[180px] bg-[#FFFCF7]" />
       )}
     </div>
   );
 };
-
-
-

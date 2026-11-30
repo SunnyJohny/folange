@@ -1,4 +1,3 @@
-
 import React from "react";
 import {
   FaWhatsapp,
@@ -6,6 +5,7 @@ import {
   FaInstagram,
   FaPhoneAlt,
   FaMapMarkerAlt,
+  FaEnvelope,
 } from "react-icons/fa";
 
 const socialMediaLinks = [
@@ -43,9 +43,7 @@ const handleScrollAdjust = (event, path) => {
   const target = document.getElementById(path);
 
   if (!target) {
-    console.warn(
-      `Navigation target with id "${path}" was not found.`
-    );
+    console.warn(`Navigation target with id "${path}" was not found.`);
     return;
   }
 
@@ -53,10 +51,7 @@ const handleScrollAdjust = (event, path) => {
   const offset = header?.offsetHeight || 100;
 
   const top =
-    target.getBoundingClientRect().top +
-    window.pageYOffset -
-    offset -
-    12;
+    target.getBoundingClientRect().top + window.pageYOffset - offset - 12;
 
   window.scrollTo({
     top: Math.max(top, 0),
@@ -74,12 +69,9 @@ const Footer = () => {
   return (
     <footer className="bg-gradient-to-br from-[#FFFCF7] via-[#F5EBD9] to-[#E8D7B8] text-[#493723] py-12 px-4 md:px-8">
       <div className="container mx-auto max-w-7xl">
-
         <div className="flex flex-col lg:flex-row justify-between items-center lg:items-start gap-10">
-
           {/* Brand */}
           <div className="text-center lg:text-left max-w-md">
-
             <h2 className="text-3xl md:text-4xl font-bold tracking-wide font-serif text-[#6F5012]">
               FOLANGE
             </h2>
@@ -93,22 +85,19 @@ const Footer = () => {
             </p>
 
             <p className="text-sm text-[#756653] mt-4 leading-7">
-              Welcome to Folange Beauty Lounge, your destination for
-              beauty, wellness, cosmetics, and spa treatments.
-              Explore our Store, discover our spa and wellness
-              services, and experience our world of beauty,
-              relaxation, and personal care.
+              Welcome to Folange Beauty Lounge, your destination for beauty,
+              wellness, cosmetics, and spa treatments. Explore our Store,
+              discover our spa and wellness services, and experience our world
+              of beauty, relaxation, and personal care.
             </p>
 
             <p className="text-xs tracking-widest uppercase text-[#A17A28] mt-5">
               Beauty &middot; Wellness &middot; Spa
             </p>
-
           </div>
 
           {/* Quick Links */}
           <div className="text-center">
-
             <h2 className="text-xl font-bold mb-5 font-serif text-[#493723]">
               Quick Links
             </h2>
@@ -118,9 +107,7 @@ const Footer = () => {
                 <li key={path}>
                   <a
                     href={`#${path}`}
-                    onClick={(event) =>
-                      handleScrollAdjust(event, path)
-                    }
+                    onClick={(event) => handleScrollAdjust(event, path)}
                     className="relative inline-block pb-1 text-[#756653] hover:text-[#8A6517] cursor-pointer transition-colors duration-300 after:absolute after:left-0 after:-bottom-0.5 after:h-[2px] after:w-0 after:bg-[#D4AF37] after:transition-all after:duration-300 hover:after:w-full"
                   >
                     {link}
@@ -128,18 +115,15 @@ const Footer = () => {
                 </li>
               ))}
             </ul>
-
           </div>
 
           {/* Social and Contact */}
           <div className="text-center lg:text-right">
-
             <h2 className="text-xl font-bold mb-5 font-serif text-[#493723]">
               Connect With Us
             </h2>
 
             <div className="flex justify-center lg:justify-end gap-6 text-2xl text-[#8A6517]">
-
               {socialMediaLinks.map((social) => (
                 <a
                   key={social.name}
@@ -153,11 +137,10 @@ const Footer = () => {
                   {social.icon}
                 </a>
               ))}
-
             </div>
 
             <div className="mt-6 text-sm text-[#756653] space-y-3">
-
+              {/* Phone Number */}
               <p>
                 <a
                   href="tel:+2348066044777"
@@ -168,6 +151,19 @@ const Footer = () => {
                 </a>
               </p>
 
+              {/* Email Address */}
+              <p>
+                <a
+                  href="mailto:florasmith1960@yahoo.com"
+                  aria-label="Send an email to Folange Beauty Lounge"
+                  className="hover:text-[#8A6517] hover:underline transition-colors duration-300 break-all"
+                >
+                  <FaEnvelope className="inline-block mr-2" />
+                  florasmith1960@yahoo.com
+                </a>
+              </p>
+
+              {/* WhatsApp */}
               <p>
                 <a
                   href="https://wa.me/2348066044777"
@@ -180,28 +176,23 @@ const Footer = () => {
                 </a>
               </p>
 
+              {/* Business Address */}
               <p className="leading-6">
                 <FaMapMarkerAlt className="inline-block mr-2" />
                 Festrut Estate, Katampe Road,
                 <br />
                 Kado, Abuja, FCT, Nigeria.
               </p>
-
             </div>
-
           </div>
-
         </div>
 
         {/* Bottom Bar */}
         <div className="mt-12 border-t border-[#C6AD7D]/50 pt-6 text-center">
-
           <p className="text-sm text-[#756653]">
             &copy; {new Date().getFullYear()}{" "}
-            <strong className="text-[#8A6517]">
-              Folange Beauty Lounge
-            </strong>
-            . All Rights Reserved.
+            <strong className="text-[#8A6517]">Folange Beauty Lounge</strong>.
+            All Rights Reserved.
           </p>
 
           <p className="text-xs text-[#A17A28] mt-2 italic">
@@ -224,13 +215,10 @@ const Footer = () => {
               0803 061 1606
             </a>
           </p>
-
         </div>
-
       </div>
     </footer>
   );
 };
 
 export default Footer;
-

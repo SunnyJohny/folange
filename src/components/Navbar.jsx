@@ -968,22 +968,46 @@ const Navbar = () => {
 
       <style>{`
         .folange-search input {
-          background: #ffffff !important;
+          background: transparent !important;
           color: #463a28 !important;
-          border: 1px solid #e5d6b5 !important;
-          border-radius: 0.75rem;
+          border: none !important;
+          border-radius: 0 !important;
+          outline: none !important;
+          box-shadow: none !important;
           caret-color: #8a6517;
         }
         .folange-search input::placeholder {
           color: #8b8071 !important;
         }
         .folange-search input:focus {
-          outline: 2px solid #9a7428 !important;
-          outline-offset: 2px;
-          box-shadow: 0 0 0 4px rgba(212, 175, 55, 0.08) !important;
+          border: none !important;
+          outline: none !important;
+          box-shadow: none !important;
         }
+
+        .folange-search form:focus-within {
+          border-color: #D4AF37;
+          box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.15);
+        }
+        .folange-search form {
+          padding: 6px 6px 6px 16px !important;
+          min-height: 46px;
+          height: auto !important;
+          box-sizing: border-box;
+        }
+
         .folange-search button {
           color: #8a6517;
+          width: 34px !important;
+          height: 34px !important;
+          min-width: 34px !important;
+          padding: 0 !important;
+          margin: 0 !important;
+          flex-shrink: 0;
+          border-radius: 50% !important;
+          display: flex;
+          align-items: center;
+          justify-content: center;
         }
         .folange-nav-link:focus-visible,
         .folange-action:focus-visible {
@@ -1431,7 +1455,7 @@ const Navbar = () => {
               }}
               className="absolute top-3 right-3 text-gray-500 hover:text-gray-700"
             >
-              âœ•
+              ✕
             </button>
 
             <h2 className="text-2xl font-bold mb-2 text-center">
@@ -1588,7 +1612,7 @@ const Navbar = () => {
 
             {selectedItem.shipmentFee && (
               <p className="text-sm text-gray-700 mb-4">
-                ðŸšš Shipment Fee: ₦
+                🚚 Shipment Fee: ₦
                 {Number(selectedItem.shipmentFee).toLocaleString()}{" "}
                 <span className="italic text-gray-500">(paid separately)</span>
               </p>
@@ -1738,7 +1762,7 @@ const Navbar = () => {
               onClick={() => setShowInbox(false)}
               className="absolute top-3 right-3 text-gray-500 hover:text-gray-700"
             >
-              âœ•
+              ✕
             </button>
 
             <h2 className="text-2xl font-bold mb-4 text-center">
@@ -1888,7 +1912,7 @@ const Navbar = () => {
               onClick={() => setShowSignInModal(false)}
               className="absolute top-3 right-3 text-gray-500 hover:text-gray-700"
             >
-              âœ•
+              ✕
             </button>
           </div>
         </div>
@@ -1902,7 +1926,7 @@ const Navbar = () => {
               onClick={() => setShowDashboard(false)}
               className="absolute top-3 right-3 text-gray-500 hover:text-gray-700"
             >
-              âœ•
+              ✕
             </button>
 
             <Dashboard />
@@ -2023,7 +2047,7 @@ const Navbar = () => {
               onClick={() => setShowSignUpModal(false)}
               className="absolute top-3 right-3 text-gray-500 hover:text-gray-700"
             >
-              âœ•
+              ✕
             </button>
           </div>
         </div>

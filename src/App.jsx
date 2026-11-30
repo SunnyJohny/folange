@@ -485,7 +485,7 @@ function App() {
         <Route
           path="/"
           element={
-            <div className="bg-[#FFFCF7] pt-28 pb-20">
+            <div className="bg-[#FFFCF7] pb-20">
 
               {/* Hero section */}
               <Hero />
