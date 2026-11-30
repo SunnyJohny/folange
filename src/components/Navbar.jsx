@@ -1,15 +1,13 @@
-
-
-
-
-
-
-
 import { useEffect, useState, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { AiFillEyeInvisible, AiFillEye } from "react-icons/ai";
 import { FaGoogle, FaFacebook } from "react-icons/fa";
-import { FaBarsStaggered, FaXmark, FaEnvelope, FaBagShopping } from "react-icons/fa6";
+import {
+  FaBarsStaggered,
+  FaXmark,
+  FaEnvelope,
+  FaBagShopping,
+} from "react-icons/fa6";
 import { FaUserCircle } from "react-icons/fa";
 import Dashboard from "./Dashboard";
 
@@ -28,7 +26,11 @@ import { toast, ToastContainer } from "react-toastify";
 
 import "react-toastify/dist/ReactToastify.css";
 import { useMyContext } from "../Context/MyContext";
-import { folangeUserPath, folangeProductPath, folangeDocumentPath } from "../config/folangePaths";
+import {
+  folangeUserPath,
+  folangeProductPath,
+  folangeDocumentPath,
+} from "../config/folangePaths";
 import Cart from "./Cart";
 import SearchBar from "./SearchBar";
 
@@ -37,9 +39,16 @@ const FOLANGE_LOGO = "/images/Folange%20Beauty%20Lounge%20logo.png";
 const SECTION_ALIASES = {
   home: ["home", "hero"],
   about: ["about", "about-us", "aboutUs"],
-  services: ["services", "our-services"],
+  services: ["spa", "services", "our-services"],
   spa: ["spa"],
-  store: ["store", "products", "shop", "cookingitems", "cooking-items", "cookingItems"],
+  store: [
+    "store",
+    "products",
+    "shop",
+    "cookingitems",
+    "cooking-items",
+    "cookingItems",
+  ],
   academy: ["academy", "training", "courses"],
   gallery: ["gallery", "galary", "galery"],
   faq: ["faq", "faqs"],
@@ -52,6 +61,31 @@ const Navbar = () => {
   const headerRef = useRef(null);
   const [headerHeight, setHeaderHeight] = useState(0);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(null);
+  const desktopMoreRef = useRef(null);
+  const mobileMoreRef = useRef(null);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const closeOutside = (event) => {
+      const ref = moreOpen === "desktop" ? desktopMoreRef : mobileMoreRef;
+      if (!ref.current?.contains(event.target)) setMoreOpen(null);
+    };
+    const closeEscape = (event) => {
+      if (event.key === "Escape") setMoreOpen(null);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeEscape);
+    };
+  }, [moreOpen]);
+
+  useEffect(() => {
+    if (!isMenuOpen)
+      setMoreOpen((value) => (value === "mobile" ? null : value));
+  }, [isMenuOpen]);
   const [showPassword, setShowPassword] = useState(false);
 
   const [showSignUpPassword, setShowSignUpPassword] = useState(false);
@@ -119,7 +153,9 @@ const Navbar = () => {
       .replace(/[^a-z0-9]+/g, "");
 
   const getName = (maybeObjOrString) =>
-    typeof maybeObjOrString === "string" ? maybeObjOrString : (maybeObjOrString?.name ?? null);
+    typeof maybeObjOrString === "string"
+      ? maybeObjOrString
+      : (maybeObjOrString?.name ?? null);
 
   const hasVariants = (item) =>
     (Array.isArray(item?.colors) && item.colors.length > 0) ||
@@ -138,20 +174,27 @@ const Navbar = () => {
   const getVariantPrice = (item, colorName, sizeName, lastSelection = null) => {
     if (!item) return 0;
 
-    const basePrice = toNum(item.priceDiscounted) ?? toNum(item.priceOriginal) ?? 0;
+    const basePrice =
+      toNum(item.priceDiscounted) ?? toNum(item.priceOriginal) ?? 0;
 
     if (!hasVariants(item)) {
       return basePrice;
     }
 
-    const sizeObj = sizeName && (item.sizes || []).find((size) => getName(size) === sizeName);
+    const sizeObj =
+      sizeName && (item.sizes || []).find((size) => getName(size) === sizeName);
 
-    const colorObj = colorName && (item.colors || []).find((color) => getName(color) === colorName);
+    const colorObj =
+      colorName &&
+      (item.colors || []).find((color) => getName(color) === colorName);
 
-    const sizePrice = sizeObj && (toNum(sizeObj.priceDiscounted) ?? toNum(sizeObj.priceOriginal));
+    const sizePrice =
+      sizeObj &&
+      (toNum(sizeObj.priceDiscounted) ?? toNum(sizeObj.priceOriginal));
 
     const colorPrice =
-      colorObj && (toNum(colorObj.priceDiscounted) ?? toNum(colorObj.priceOriginal));
+      colorObj &&
+      (toNum(colorObj.priceDiscounted) ?? toNum(colorObj.priceOriginal));
 
     if (lastSelection === "size") {
       return sizePrice ?? colorPrice ?? basePrice;
@@ -164,7 +207,12 @@ const Navbar = () => {
     return sizePrice ?? colorPrice ?? basePrice;
   };
 
-  const getImageForVariant = (item, colorName, sizeName, lastSelection = null) => {
+  const getImageForVariant = (
+    item,
+    colorName,
+    sizeName,
+    lastSelection = null,
+  ) => {
     if (!item) {
       return "/placeholder.jpg";
     }
@@ -209,13 +257,17 @@ const Navbar = () => {
     if (!item) return 0;
 
     const colorObject =
-      activeColor && (item.colors || []).find((color) => getName(color) === activeColor);
+      activeColor &&
+      (item.colors || []).find((color) => getName(color) === activeColor);
 
     const sizeObject =
-      activeSize && (item.sizes || []).find((size) => getName(size) === activeSize);
+      activeSize &&
+      (item.sizes || []).find((size) => getName(size) === activeSize);
 
     const quantityFromVariant =
-      Number(colorObject?.quantity || 0) || Number(sizeObject?.quantity || 0) || null;
+      Number(colorObject?.quantity || 0) ||
+      Number(sizeObject?.quantity || 0) ||
+      null;
 
     if (quantityFromVariant !== null && quantityFromVariant !== 0) {
       return quantityFromVariant;
@@ -249,7 +301,11 @@ const Navbar = () => {
   const NoteItem = ({ note, formatTimestamp }) => {
     const [expanded, setExpanded] = useState(false);
 
-    const { isAdmin: noteIsAdmin, notes: contextNotes, setNotes } = useMyContext();
+    const {
+      isAdmin: noteIsAdmin,
+      notes: contextNotes,
+      setNotes,
+    } = useMyContext();
 
     const handleDeleteNote = async (event) => {
       event.stopPropagation();
@@ -262,7 +318,9 @@ const Navbar = () => {
         await deleteDoc(doc(db, ...folangeDocumentPath("Notes", note.id)));
 
         if (setNotes) {
-          setNotes(contextNotes.filter((currentNote) => currentNote.id !== note.id));
+          setNotes(
+            contextNotes.filter((currentNote) => currentNote.id !== note.id),
+          );
         }
 
         toast.success("Note deleted successfully!");
@@ -282,11 +340,17 @@ const Navbar = () => {
           <div className="flex flex-col">
             <p className="font-semibold">{note.userName || "Unknown Name"}</p>
 
-            <p className="text-sm text-gray-600">{note.userEmail || "No Email"}</p>
+            <p className="text-sm text-gray-600">
+              {note.userEmail || "No Email"}
+            </p>
 
-            <p className="text-sm text-gray-600">{note.customerPhone || "No Phone"}</p>
+            <p className="text-sm text-gray-600">
+              {note.customerPhone || "No Phone"}
+            </p>
 
-            <p className="text-sm text-gray-600">{formatTimestamp(note.timestamp)}</p>
+            <p className="text-sm text-gray-600">
+              {formatTimestamp(note.timestamp)}
+            </p>
           </div>
         </div>
 
@@ -300,7 +364,9 @@ const Navbar = () => {
           {noteIsAdmin && (
             <div
               className={`mt-4 flex justify-end transition-all duration-300 transform ${
-                expanded ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
+                expanded
+                  ? "opacity-100 translate-y-0"
+                  : "opacity-0 translate-y-4"
               }`}
             >
               <button
@@ -322,11 +388,14 @@ const Navbar = () => {
     const header = headerRef.current;
     if (!header) return undefined;
 
-    const updateHeight = () => setHeaderHeight(Math.ceil(header.getBoundingClientRect().height));
+    const updateHeight = () =>
+      setHeaderHeight(Math.ceil(header.getBoundingClientRect().height));
     updateHeight();
     window.addEventListener("resize", updateHeight);
     const observer =
-      typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateHeight) : null;
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(updateHeight)
+        : null;
     observer?.observe(header);
 
     return () => {
@@ -348,6 +417,7 @@ const Navbar = () => {
 
   const handleScrollAdjust = (event, path) => {
     event.preventDefault();
+    setMoreOpen(null);
     setIsMenuOpen(false);
     setSearchQuery("");
 
@@ -377,7 +447,9 @@ const Navbar = () => {
       }
 
       const offset = headerRef.current?.getBoundingClientRect().height || 0;
-      const top = target ? target.getBoundingClientRect().top + window.scrollY - offset - 12 : 0;
+      const top = target
+        ? target.getBoundingClientRect().top + window.scrollY - offset - 12
+        : 0;
       window.scrollTo({ top: Math.max(top, 0), behavior: "smooth" });
       window.history.replaceState(null, "", `#${target?.id || path}`);
     });
@@ -423,9 +495,14 @@ const Navbar = () => {
     try {
       setSignUpLoading(true);
 
-      const { createUserWithEmailAndPassword, updateProfile } = await import("firebase/auth");
+      const { createUserWithEmailAndPassword, updateProfile } =
+        await import("firebase/auth");
 
-      const { doc: firestoreDoc, setDoc, serverTimestamp } = await import("firebase/firestore");
+      const {
+        doc: firestoreDoc,
+        setDoc,
+        serverTimestamp,
+      } = await import("firebase/firestore");
 
       const { db: firestoreDb } = await import("../firebase");
 
@@ -441,7 +518,10 @@ const Navbar = () => {
         displayName: receivedName,
       });
 
-      const userDocumentReference = firestoreDoc(firestoreDb, ...folangeUserPath(user.uid));
+      const userDocumentReference = firestoreDoc(
+        firestoreDb,
+        ...folangeUserPath(user.uid),
+      );
 
       await setDoc(
         userDocumentReference,
@@ -464,7 +544,9 @@ const Navbar = () => {
         displayName: receivedName,
       });
 
-      toast.success(`Welcome ${receivedName}! Your account was created successfully.`);
+      toast.success(
+        `Welcome ${receivedName}! Your account was created successfully.`,
+      );
 
       setSignUpName("");
       setSignUpEmail("");
@@ -477,19 +559,25 @@ const Navbar = () => {
       const errorCode = error?.code;
 
       if (errorCode === "auth/email-already-in-use") {
-        toast.error("An account already exists with this email address. Please sign in instead.");
+        toast.error(
+          "An account already exists with this email address. Please sign in instead.",
+        );
       } else if (errorCode === "auth/invalid-email") {
         toast.error("Please enter a valid email address.");
       } else if (errorCode === "auth/weak-password") {
         toast.error("Password must contain at least 6 characters.");
       } else if (errorCode === "auth/network-request-failed") {
-        toast.error("Network error. Please check your internet connection and try again.");
+        toast.error(
+          "Network error. Please check your internet connection and try again.",
+        );
       } else if (errorCode === "permission-denied") {
         toast.error(
           "Your account was created, but we could not finish setting up your profile. Please contact us for help.",
         );
       } else {
-        toast.error(error?.message || "Account creation failed. Please try again.");
+        toast.error(
+          error?.message || "Account creation failed. Please try again.",
+        );
       }
     } finally {
       setSignUpLoading(false);
@@ -500,7 +588,11 @@ const Navbar = () => {
     event.preventDefault();
 
     try {
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
+      const userCredential = await signInWithEmailAndPassword(
+        auth,
+        email,
+        password,
+      );
 
       if (userCredential.user) {
         toast.success("Signed in successfully!");
@@ -561,7 +653,10 @@ const Navbar = () => {
       } else if (errorCode === "auth/unauthorized-continue-uri") {
         toast.error("This website domain has not been authorized in Firebase.");
       } else {
-        toast.error(error?.message || "Failed to send password reset link. Please try again.");
+        toast.error(
+          error?.message ||
+            "Failed to send password reset link. Please try again.",
+        );
       }
     } finally {
       setResetPasswordLoading(false);
@@ -574,7 +669,8 @@ const Navbar = () => {
 
   const handleFacebookSignIn = async () => {
     try {
-      const { FacebookAuthProvider, signInWithPopup } = await import("firebase/auth");
+      const { FacebookAuthProvider, signInWithPopup } =
+        await import("firebase/auth");
 
       const provider = new FacebookAuthProvider();
 
@@ -646,7 +742,12 @@ const Navbar = () => {
       }
 
       const variantImage = itemHasVariants
-        ? getImageForVariant(item, chosenColor, chosenSize, lastVariantSelection)
+        ? getImageForVariant(
+            item,
+            chosenColor,
+            chosenSize,
+            lastVariantSelection,
+          )
         : item.image;
 
       const variantId = itemHasVariants
@@ -749,7 +850,9 @@ const Navbar = () => {
         available: !item.available,
       });
 
-      toast.info(`Product is now ${!item.available ? "visible" : "hidden"} to visitors`);
+      toast.info(
+        `Product is now ${!item.available ? "visible" : "hidden"} to visitors`,
+      );
     } catch {
       toast.error("Failed to toggle visibility");
     }
@@ -764,24 +867,32 @@ const Navbar = () => {
     }
   };
 
+  const moreNavItems = [
+    { link: "About", path: "about" },
+    { link: "FAQ", path: "faq" },
+    { link: "Contact", path: "contact" },
+  ];
+
   const navItems = [
     { link: "Home", path: "home" },
     { link: "Store", path: "store" },
     // { link: "Academy", path: "academy" },
-    { link: "Gallery", path: "gallery" },
-    { link: "About", path: "about" },
-    { link: "Services", path: "services" },
-    { link: "Spa", path: "spa" },
-    { link: "FAQ", path: "faq" },
-    { link: "Contact", path: "contact" },
+    // { link: "Gallery", path: "gallery" },
+    { link: "Spa & Beauty", path: "spa" },
+    { link: "More", path: "more" },
     { link: "Profile", path: "profile" },
   ];
 
-  const searchItems = Array.isArray(filteredCookingItems) ? filteredCookingItems : [];
+  const searchItems = Array.isArray(filteredCookingItems)
+    ? filteredCookingItems
+    : [];
   const cartCount = Array.isArray(cart) ? cart.length : 0;
   const noteCount = Array.isArray(notes) ? notes.length : 0;
 
-  const username = currentUser?.displayName || currentUser?.email?.split("@")[0] || "My account";
+  const username =
+    currentUser?.displayName ||
+    currentUser?.email?.split("@")[0] ||
+    "My account";
 
   const modalRef = useRef(null);
 
@@ -890,12 +1001,18 @@ const Navbar = () => {
             <button
               type="button"
               onClick={toggleMenu}
-              aria-label={isMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-label={
+                isMenuOpen ? "Close navigation menu" : "Open navigation menu"
+              }
               aria-expanded={isMenuOpen}
               aria-controls="folange-mobile-menu"
               className="folange-action flex h-11 w-11 items-center justify-center rounded-full border border-[#E5D6B5] text-[#8A6517] transition hover:bg-[#F3E9D7] lg:hidden"
             >
-              {isMenuOpen ? <FaXmark size={21} /> : <FaBarsStaggered size={21} />}
+              {isMenuOpen ? (
+                <FaXmark size={21} />
+              ) : (
+                <FaBarsStaggered size={21} />
+              )}
             </button>
 
             <a
@@ -966,7 +1083,9 @@ const Navbar = () => {
                 type="button"
                 onClick={(event) => handleScrollAdjust(event, "profile")}
                 className="folange-action flex flex-col items-center gap-1 text-[#8A6517] transition hover:text-[#3F3528]"
-                aria-label={currentUser ? "Open my account" : "Sign in to your account"}
+                aria-label={
+                  currentUser ? "Open my account" : "Sign in to your account"
+                }
               >
                 <FaUserCircle className="h-6 w-6 sm:h-7 sm:w-7" />
                 <span className="text-[10px] text-[#6F6455]">Account</span>
@@ -998,25 +1117,75 @@ const Navbar = () => {
             </div>
           </div>
 
-          <nav aria-label="Main navigation" className="hidden border-t border-[#EADFCB] lg:block">
+          <nav
+            aria-label="Main navigation"
+            className="hidden border-t border-[#EADFCB] lg:block"
+          >
             <ul className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 py-4 xl:gap-x-8">
-              {navItems.map(({ link, path }) => (
-                <li key={`${link}-${path}`}>
-                  <a
-                    href={`/#${path}`}
-                    onClick={(event) => handleScrollAdjust(event, path)}
-                    className="folange-nav-link relative block pb-1 text-xs font-medium uppercase tracking-widest text-[#534735] transition hover:text-[#8A6517] after:absolute after:inset-x-0 after:bottom-0 after:h-px after:origin-left after:scale-x-0 after:bg-[#D4AF37] after:transition-transform hover:after:scale-x-100"
-                  >
-                    {path === "profile" && currentUser ? "My Account" : link}
-                  </a>
-                </li>
-              ))}
+              {navItems.map(({ link, path }) =>
+                path === "more" ? (
+                  <li key="more" ref={desktopMoreRef} className="relative">
+                    <button
+                      type="button"
+                      aria-expanded={moreOpen === "desktop"}
+                      aria-controls="folange-more-desktop"
+                      onClick={() =>
+                        setMoreOpen((value) =>
+                          value === "desktop" ? null : "desktop",
+                        )
+                      }
+                      className="folange-nav-link flex items-center gap-2 pb-1 text-xs font-medium uppercase tracking-widest text-[#534735] hover:text-[#8A6517]"
+                    >
+                      More
+                      <span
+                        aria-hidden="true"
+                        className={`transition-transform ${moreOpen === "desktop" ? "rotate-180" : ""}`}
+                      >
+                        &#9662;
+                      </span>
+                    </button>
+                    {moreOpen === "desktop" && (
+                      <ul
+                        id="folange-more-desktop"
+                        className="absolute right-0 top-full z-50 mt-2 min-w-[170px] rounded-xl border border-[#E7D8B8] bg-[#FFFCF7] p-2 shadow-lg"
+                      >
+                        {moreNavItems.map((item) => (
+                          <li key={item.path}>
+                            <a
+                              href={`/#${item.path}`}
+                              onClick={(event) =>
+                                handleScrollAdjust(event, item.path)
+                              }
+                              className="folange-nav-link block rounded-lg px-4 py-3 text-sm text-[#534735] hover:bg-[#F3E9D7] hover:text-[#8A6517]"
+                            >
+                              {item.link}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                ) : (
+                  <li key={`${link}-${path}`}>
+                    <a
+                      href={`/#${path}`}
+                      onClick={(event) => handleScrollAdjust(event, path)}
+                      className="folange-nav-link relative block pb-1 text-xs font-medium uppercase tracking-widest text-[#534735] transition hover:text-[#8A6517] after:absolute after:inset-x-0 after:bottom-0 after:h-px after:origin-left after:scale-x-0 after:bg-[#D4AF37] after:transition-transform hover:after:scale-x-100"
+                    >
+                      {path === "profile" && currentUser ? "My Account" : link}
+                    </a>
+                  </li>
+                ),
+              )}
             </ul>
           </nav>
 
           <div className="relative mx-auto max-w-3xl pb-3">
             <div className="folange-search">
-              <SearchBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} />
+              <SearchBar
+                searchQuery={searchQuery}
+                setSearchQuery={setSearchQuery}
+              />
             </div>
 
             {searchQuery && (
@@ -1042,10 +1211,14 @@ const Navbar = () => {
                         <span className="block font-semibold">
                           {capitalizeWords(item.name || "Product")}
                         </span>
-                        <span className="block text-xs text-gray-500">{item.category}</span>
+                        <span className="block text-xs text-gray-500">
+                          {item.category}
+                        </span>
                         <span className="mt-1 block text-sm font-semibold text-[#8A6517]">
                           ₦
-                          {Number(item.priceDiscounted ?? item.priceOriginal ?? 0).toLocaleString()}
+                          {Number(
+                            item.priceDiscounted ?? item.priceOriginal ?? 0,
+                          ).toLocaleString()}
                         </span>
                         {item.status && (
                           <span className="mt-1 block text-xs text-gray-500">
@@ -1119,23 +1292,70 @@ const Navbar = () => {
 
             {currentUser && (
               <p className="px-6 pt-5 text-sm text-[#7D7262]">
-                Welcome, <span className="font-medium text-[#8A6517]">{username}</span>
+                Welcome,{" "}
+                <span className="font-medium text-[#8A6517]">{username}</span>
               </p>
             )}
 
             <nav aria-label="Mobile navigation" className="px-4 py-4">
               <ul className="space-y-1">
-                {navItems.map(({ link, path }) => (
-                  <li key={`${link}-${path}`}>
-                    <a
-                      href={`/#${path}`}
-                      onClick={(event) => handleScrollAdjust(event, path)}
-                      className="folange-nav-link block rounded-lg px-3 py-3 text-sm font-medium uppercase tracking-wider text-[#534735] transition hover:bg-[#F3E9D7] hover:text-[#8A6517]"
-                    >
-                      {path === "profile" && currentUser ? "My Account" : link}
-                    </a>
-                  </li>
-                ))}
+                {navItems.map(({ link, path }) =>
+                  path === "more" ? (
+                    <li key="more" ref={mobileMoreRef} className="relative">
+                      <button
+                        type="button"
+                        aria-expanded={moreOpen === "mobile"}
+                        aria-controls="folange-more-mobile"
+                        onClick={() =>
+                          setMoreOpen((value) =>
+                            value === "mobile" ? null : "mobile",
+                          )
+                        }
+                        className="folange-nav-link flex w-full items-center justify-between rounded-lg px-3 py-3 text-sm font-medium uppercase tracking-wider text-[#534735] hover:bg-[#F3E9D7]"
+                      >
+                        More
+                        <span
+                          aria-hidden="true"
+                          className={`transition-transform ${moreOpen === "mobile" ? "rotate-180" : ""}`}
+                        >
+                          &#9662;
+                        </span>
+                      </button>
+                      {moreOpen === "mobile" && (
+                        <ul
+                          id="folange-more-mobile"
+                          className="mt-1 ml-3 rounded-xl border border-[#E7D8B8] bg-[#FFFCF7] p-2 shadow-lg"
+                        >
+                          {moreNavItems.map((item) => (
+                            <li key={item.path}>
+                              <a
+                                href={`/#${item.path}`}
+                                onClick={(event) =>
+                                  handleScrollAdjust(event, item.path)
+                                }
+                                className="folange-nav-link block rounded-lg px-4 py-3 text-sm text-[#534735] hover:bg-[#F3E9D7] hover:text-[#8A6517]"
+                              >
+                                {item.link}
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  ) : (
+                    <li key={`${link}-${path}`}>
+                      <a
+                        href={`/#${path}`}
+                        onClick={(event) => handleScrollAdjust(event, path)}
+                        className="folange-nav-link block rounded-lg px-3 py-3 text-sm font-medium uppercase tracking-wider text-[#534735] transition hover:bg-[#F3E9D7] hover:text-[#8A6517]"
+                      >
+                        {path === "profile" && currentUser
+                          ? "My Account"
+                          : link}
+                      </a>
+                    </li>
+                  ),
+                )}
               </ul>
             </nav>
 
@@ -1211,7 +1431,7 @@ const Navbar = () => {
               }}
               className="absolute top-3 right-3 text-gray-500 hover:text-gray-700"
             >
-              ✕
+              âœ•
             </button>
 
             <h2 className="text-2xl font-bold mb-2 text-center">
@@ -1233,7 +1453,9 @@ const Navbar = () => {
               Status:{" "}
               <span
                 className={`px-2 py-1 text-xs rounded text-[#16120A] ${
-                  normalize(selectedItem.status) === "available" ? "bg-green-600" : "bg-yellow-600"
+                  normalize(selectedItem.status) === "available"
+                    ? "bg-green-600"
+                    : "bg-yellow-600"
                 }`}
               >
                 {selectedItem.status || "Available"}
@@ -1257,102 +1479,117 @@ const Navbar = () => {
               {selectedItem.description || "No description available."}
             </p>
 
-            {Array.isArray(selectedItem.colors) && selectedItem.colors.length > 0 && (
-              <div className="mb-3">
-                <p className="text-sm font-semibold mb-2">Colors:</p>
+            {Array.isArray(selectedItem.colors) &&
+              selectedItem.colors.length > 0 && (
+                <div className="mb-3">
+                  <p className="text-sm font-semibold mb-2">Colors:</p>
 
-                <select
-                  value={activeColor || ""}
-                  onChange={(event) => {
-                    const nextColor = event.target.value || null;
+                  <select
+                    value={activeColor || ""}
+                    onChange={(event) => {
+                      const nextColor = event.target.value || null;
 
-                    setActiveColor(nextColor);
+                      setActiveColor(nextColor);
 
-                    setLastVariantSelection("color");
-                  }}
-                  className="w-full border px-3 py-2 rounded"
-                >
-                  <option value="">Select color</option>
+                      setLastVariantSelection("color");
+                    }}
+                    className="w-full border px-3 py-2 rounded"
+                  >
+                    <option value="">Select color</option>
 
-                  {selectedItem.colors.map((color, index) => {
-                    const name = getName(color) || `color-${index}`;
+                    {selectedItem.colors.map((color, index) => {
+                      const name = getName(color) || `color-${index}`;
 
-                    const price =
-                      color?.priceDiscounted ??
-                      color?.priceOriginal ??
-                      selectedItem.priceDiscounted ??
-                      selectedItem.priceOriginal ??
-                      null;
+                      const price =
+                        color?.priceDiscounted ??
+                        color?.priceOriginal ??
+                        selectedItem.priceDiscounted ??
+                        selectedItem.priceOriginal ??
+                        null;
 
-                    const labelPrice = price ? ` - ₦${Number(price).toLocaleString()}` : "";
+                      const labelPrice = price
+                        ? ` - ₦${Number(price).toLocaleString()}`
+                        : "";
 
-                    return (
-                      <option key={name} value={name}>
-                        {name}
-                        {labelPrice}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-            )}
+                      return (
+                        <option key={name} value={name}>
+                          {name}
+                          {labelPrice}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              )}
 
-            {Array.isArray(selectedItem.sizes) && selectedItem.sizes.length > 0 && (
-              <div className="mb-3">
-                <p className="text-sm font-semibold mb-2">Sizes:</p>
+            {Array.isArray(selectedItem.sizes) &&
+              selectedItem.sizes.length > 0 && (
+                <div className="mb-3">
+                  <p className="text-sm font-semibold mb-2">Sizes:</p>
 
-                <select
-                  value={activeSize || ""}
-                  onChange={(event) => {
-                    const nextSize = event.target.value || null;
+                  <select
+                    value={activeSize || ""}
+                    onChange={(event) => {
+                      const nextSize = event.target.value || null;
 
-                    setActiveSize(nextSize);
+                      setActiveSize(nextSize);
 
-                    setLastVariantSelection("size");
-                  }}
-                  className="w-full border px-3 py-2 rounded"
-                >
-                  <option value="">Select size</option>
+                      setLastVariantSelection("size");
+                    }}
+                    className="w-full border px-3 py-2 rounded"
+                  >
+                    <option value="">Select size</option>
 
-                  {selectedItem.sizes.map((size, index) => {
-                    const name = getName(size) || `size-${index}`;
+                    {selectedItem.sizes.map((size, index) => {
+                      const name = getName(size) || `size-${index}`;
 
-                    const price =
-                      size?.priceDiscounted ??
-                      size?.priceOriginal ??
-                      selectedItem.priceDiscounted ??
-                      selectedItem.priceOriginal ??
-                      null;
+                      const price =
+                        size?.priceDiscounted ??
+                        size?.priceOriginal ??
+                        selectedItem.priceDiscounted ??
+                        selectedItem.priceOriginal ??
+                        null;
 
-                    const labelPrice = price ? ` - ₦${Number(price).toLocaleString()}` : "";
+                      const labelPrice = price
+                        ? ` - ₦${Number(price).toLocaleString()}`
+                        : "";
 
-                    return (
-                      <option key={name} value={name}>
-                        {name}
-                        {labelPrice}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-            )}
+                      return (
+                        <option key={name} value={name}>
+                          {name}
+                          {labelPrice}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              )}
 
             <p className="mb-2 text-gray-400 line-through">
-              Original: ₦{Number(selectedItem.priceOriginal ?? 0).toLocaleString()}
+              Original: ₦
+              {Number(selectedItem.priceOriginal ?? 0).toLocaleString()}
             </p>
 
             <p className="font-semibold text-[#8A6517] text-lg mb-2">
               Discount: ₦
               {Number(
                 hasVariants(selectedItem)
-                  ? getVariantPrice(selectedItem, activeColor, activeSize, lastVariantSelection)
-                  : (selectedItem.priceDiscounted ?? selectedItem.priceOriginal ?? 0),
+                  ? getVariantPrice(
+                      selectedItem,
+                      activeColor,
+                      activeSize,
+                      lastVariantSelection,
+                    )
+                  : (selectedItem.priceDiscounted ??
+                      selectedItem.priceOriginal ??
+                      0),
               ).toLocaleString()}
             </p>
 
             {selectedItem.shipmentFee && (
               <p className="text-sm text-gray-700 mb-4">
-                🚚 Shipment Fee: ₦{Number(selectedItem.shipmentFee).toLocaleString()}{" "}
+                ðŸšš Shipment Fee: ₦
+                {Number(selectedItem.shipmentFee).toLocaleString()}{" "}
                 <span className="italic text-gray-500">(paid separately)</span>
               </p>
             )}
@@ -1370,7 +1607,11 @@ const Navbar = () => {
               <button
                 type="button"
                 className="px-3 py-1 border rounded"
-                onClick={() => setSelectedQty((quantity) => Math.max(1, Number(quantity || 1) - 1))}
+                onClick={() =>
+                  setSelectedQty((quantity) =>
+                    Math.max(1, Number(quantity || 1) - 1),
+                  )
+                }
               >
                 -
               </button>
@@ -1391,7 +1632,9 @@ const Navbar = () => {
                       toast.info(`Only ${stock} left for this selection.`);
                     }
                   } else {
-                    setSelectedQty(Math.max(1, Number(event.target.value || 1)));
+                    setSelectedQty(
+                      Math.max(1, Number(event.target.value || 1)),
+                    );
                   }
                 }}
                 className="w-20 border px-2 py-1 rounded text-center"
@@ -1435,7 +1678,9 @@ const Navbar = () => {
                     : "bg-[#D4AF37] hover:bg-[#E7C65C]"
                 }`}
               >
-                {loadingItemId === selectedItem.id ? "Adding..." : `Add ${selectedQty} to Cart`}
+                {loadingItemId === selectedItem.id
+                  ? "Adding..."
+                  : `Add ${selectedQty} to Cart`}
               </button>
 
               {currentUser && userIsAdmin && (
@@ -1493,10 +1738,12 @@ const Navbar = () => {
               onClick={() => setShowInbox(false)}
               className="absolute top-3 right-3 text-gray-500 hover:text-gray-700"
             >
-              ✕
+              âœ•
             </button>
 
-            <h2 className="text-2xl font-bold mb-4 text-center">Inbox - Notes</h2>
+            <h2 className="text-2xl font-bold mb-4 text-center">
+              Inbox - Notes
+            </h2>
 
             {Array.isArray(notes) && notes.length > 0 ? (
               <div className="flex flex-col gap-4">
@@ -1518,7 +1765,11 @@ const Navbar = () => {
                     return secondTime - firstTime;
                   })
                   .map((note) => (
-                    <NoteItem key={note.id} note={note} formatTimestamp={formatTimestamp} />
+                    <NoteItem
+                      key={note.id}
+                      note={note}
+                      formatTimestamp={formatTimestamp}
+                    />
                   ))}
               </div>
             ) : (
@@ -1531,7 +1782,9 @@ const Navbar = () => {
       {showSignInModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60">
           <div className="bg-[#FFFCF5] p-6 rounded-md w-[90%] md:w-[400px] relative">
-            <h2 className="text-2xl font-bold mb-4 text-center">Sign In to Folange</h2>
+            <h2 className="text-2xl font-bold mb-4 text-center">
+              Sign In to Folange
+            </h2>
 
             <form onSubmit={handleSignIn}>
               <input
@@ -1568,18 +1821,23 @@ const Navbar = () => {
 
               <div className="flex items-center justify-between mb-4">
                 <label className="flex items-center text-sm text-gray-600">
-                  <input type="checkbox" className="mr-2 accent-[#D4AF37]" /> Remember me
+                  <input type="checkbox" className="mr-2 accent-[#D4AF37]" />{" "}
+                  Remember me
                 </label>
 
                 <button
                   type="button"
                   className={`text-sm text-[#8A6517] hover:underline ${
-                    resetPasswordLoading ? "opacity-60 cursor-not-allowed" : "cursor-pointer"
+                    resetPasswordLoading
+                      ? "opacity-60 cursor-not-allowed"
+                      : "cursor-pointer"
                   }`}
                   onClick={handleForgotPassword}
                   disabled={resetPasswordLoading}
                 >
-                  {resetPasswordLoading ? "Sending link..." : "Forgot password?"}
+                  {resetPasswordLoading
+                    ? "Sending link..."
+                    : "Forgot password?"}
                 </button>
               </div>
 
@@ -1630,7 +1888,7 @@ const Navbar = () => {
               onClick={() => setShowSignInModal(false)}
               className="absolute top-3 right-3 text-gray-500 hover:text-gray-700"
             >
-              ✕
+              âœ•
             </button>
           </div>
         </div>
@@ -1644,7 +1902,7 @@ const Navbar = () => {
               onClick={() => setShowDashboard(false)}
               className="absolute top-3 right-3 text-gray-500 hover:text-gray-700"
             >
-              ✕
+              âœ•
             </button>
 
             <Dashboard />
@@ -1655,7 +1913,9 @@ const Navbar = () => {
       {showSignUpModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60">
           <div className="bg-[#FFFCF5] p-6 rounded-md w-[90%] md:w-[400px] relative">
-            <h2 className="text-2xl font-bold mb-4 text-center">Join Folange</h2>
+            <h2 className="text-2xl font-bold mb-4 text-center">
+              Join Folange
+            </h2>
 
             <form onSubmit={handleSignUp}>
               <input
@@ -1702,7 +1962,9 @@ const Navbar = () => {
                   type="button"
                   onClick={() => setShowSignUpPassword((current) => !current)}
                   className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-xl text-gray-600 hover:text-[#8A6517] focus:outline-none"
-                  aria-label={showSignUpPassword ? "Hide password" : "Show password"}
+                  aria-label={
+                    showSignUpPassword ? "Hide password" : "Show password"
+                  }
                   title={showSignUpPassword ? "Hide password" : "Show password"}
                 >
                   {showSignUpPassword ? <AiFillEyeInvisible /> : <AiFillEye />}
@@ -1761,7 +2023,7 @@ const Navbar = () => {
               onClick={() => setShowSignUpModal(false)}
               className="absolute top-3 right-3 text-gray-500 hover:text-gray-700"
             >
-              ✕
+              âœ•
             </button>
           </div>
         </div>
@@ -1771,7 +2033,3 @@ const Navbar = () => {
 };
 
 export default Navbar;
-
-
-
-

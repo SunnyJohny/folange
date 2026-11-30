@@ -2,49 +2,25 @@ import React, { useEffect, useState, useCallback } from "react";
 import { useMyContext } from "../Context/MyContext";
 import OrdersTable from "./OrdersTable";
 import BookingTable from "./BookingTable";
-import VisitorsTracker from "./visitorTracker";
 import InventoryPage from "./InventoryPage";
 import SalesPage from "./SalesPage";
-import UsersPage from "./UsersPage";
 import PaymentsPage from "./PaymentsPage";
-import { collection, getDocs } from "firebase/firestore";
-import { db } from "../firebase";
 import { useLocation } from "react-router-dom";
 const Dashboard = () => {
   const {
-    currentUser, orders, bookings = [], bookingsLoading, bookingsLoaded,
+    currentUser, orders, cookingitems = [], bookings = [], bookingsLoading, bookingsLoaded,
     bookingsError, refreshBookings, refreshAdminBookings, loadingUser,
   } = useMyContext();
   const location = useLocation();
   const [showOrdersModal, setShowOrdersModal] = useState(false);
   const [showBookingsModal, setShowBookingsModal] = useState(false);
-  const [showVisitorsModal, setShowVisitorsModal] = useState(false);
   const [showInventoryModal, setShowInventoryModal] = useState(false);
   const [showSalesModal, setShowSalesModal] = useState(false);
-  const [showUsersModal, setShowUsersModal] = useState(false);
   const [showPaymentsModal, setShowPaymentsModal] = useState(false);
-  const [totalVisitors, setTotalVisitors] = useState(0);
-  const [totalProducts, setTotalProducts] = useState(0);
-  const [totalUsers, setTotalUsers] = useState(0);
   const userName = currentUser?.name || "Guest User";
   const userRole = currentUser?.role || "Regular User";
   const userID = currentUser?.uid ? currentUser.uid.substring(0, 6) : "----";
-  /* ---------------- FETCH NON-ORDER STATS ---------------- */
-  useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        const visitorsSnap = await getDocs(collection(db, "visitors"));
-        setTotalVisitors(visitorsSnap.size);
-        const productsSnap = await getDocs(collection(db, "dishes"));
-        setTotalProducts(productsSnap.size);
-        const usersSnap = await getDocs(collection(db, "users"));
-        setTotalUsers(usersSnap.size);
-      } catch (err) {
-        console.error("Error fetching stats:", err);
-      }
-    };
-    fetchStats();
-  }, []);
+  const totalProducts = Array.isArray(cookingitems) ? cookingitems.length : 0;
   /* ---------------- BOOKING-BASED CALCULATIONS ---------------- */
   const isAdmin = ["admin", "superadmin"].includes(currentUser?.role);
   const refreshBookingRecords = isAdmin ? refreshAdminBookings : refreshBookings;
@@ -59,7 +35,7 @@ const Dashboard = () => {
   );
   const bookingCount = !currentUser?.uid ? 0 : bookingsLoading && !bookingsLoaded ? "Loading…" : bookingsError && !bookingsLoaded ? "Unavailable" : bookingsLoaded ? visibleBookings.length : "—";
   /* ---------------- ORDER-BASED CALCULATIONS ---------------- */
-  // 🔹 Total sales (ALL orders, paid + pending)
+  // ðŸ”¹ Total sales (ALL orders, paid + pending)
   const totalSales = (orders || []).reduce(
     (sum, o) => sum + (Number(o.totalAmount) || 0),
     0
@@ -68,7 +44,7 @@ const Dashboard = () => {
   const totalPaymentsReceived = (orders || [])
     .filter((o) => o.payment?.status === "Paid" || o.payment?.status === "Success")
     .reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
-  // 🔹 Customer personal transactions
+  // ðŸ”¹ Customer personal transactions
   const myTransactions = (orders || [])
     .filter((o) => o.userId === currentUser?.uid)
     .reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
@@ -93,22 +69,10 @@ const Dashboard = () => {
       isBookings: true,
     },
     {
-      title: "Visitors",
-      color: "border-t-[#7D7262]",
-      total: totalVisitors,
-      isVisitors: true,
-    },
-    {
       title: "Payments Received (₦)",
       color: "border-t-[#A78945]",
       total: totalPaymentsReceived,
       isPayments: true,
-    },
-    {
-      title: "Users",
-      color: "border-t-[#534735]",
-      total: totalUsers,
-      isUsers: true,
     },
   ];
   const customerCards = [
@@ -135,10 +99,8 @@ const Dashboard = () => {
   const closeAllModals = useCallback(() => {
     setShowOrdersModal(false);
     setShowBookingsModal(false);
-    setShowVisitorsModal(false);
     setShowInventoryModal(false);
     setShowSalesModal(false);
-    setShowUsersModal(false);
     setShowPaymentsModal(false);
     try {
       document.body.style.overflow = "";
@@ -147,10 +109,8 @@ const Dashboard = () => {
   const isAnyModalOpen =
     showOrdersModal ||
     showBookingsModal ||
-    showVisitorsModal ||
     showInventoryModal ||
     showSalesModal ||
-    showUsersModal ||
     showPaymentsModal;
   // ✅ LOCK BACKGROUND SCROLL WHEN ANY MODAL IS OPEN
   useEffect(() => {
@@ -182,10 +142,8 @@ const Dashboard = () => {
     setTimeout(() => {
       if (card.isOrders) setShowOrdersModal(true);
       else if (card.isBookings) setShowBookingsModal(true);
-      else if (card.isVisitors) setShowVisitorsModal(true);
       else if (card.isInventory) setShowInventoryModal(true);
       else if (card.isSales) setShowSalesModal(true);
-      else if (card.isUsers) setShowUsersModal(true);
       else if (card.isPayments) setShowPaymentsModal(true);
     }, 0);
   };
@@ -296,11 +254,6 @@ const Dashboard = () => {
           <BookingTable onClose={() => setShowBookingsModal(false)} />
         </Modal>
       )}
-      {showVisitorsModal && (
-        <Modal close={() => setShowVisitorsModal(false)} title="Visitors">
-          <VisitorsTracker />
-        </Modal>
-      )}
       {showInventoryModal && (
         <Modal close={() => setShowInventoryModal(false)} title="Inventory">
           <InventoryPage />
@@ -309,11 +262,6 @@ const Dashboard = () => {
       {showSalesModal && (
         <Modal close={() => setShowSalesModal(false)} title="Sales">
           <SalesPage />
-        </Modal>
-      )}
-      {showUsersModal && (
-        <Modal close={() => setShowUsersModal(false)} title="Users">
-          <UsersPage />
         </Modal>
       )}
       {showPaymentsModal && (
@@ -352,7 +300,7 @@ const Modal = ({ close, children, title = "Folange Dashboard" }) => (
         className="absolute right-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-[#E7D8B8] bg-white text-xl font-bold text-[#8A6517] transition-colors hover:bg-[#F3E9D7]"
         aria-label="Close dashboard modal"
       >
-        ✕
+        âœ•
       </button>
       <div className="flex-1 overflow-y-auto bg-[#FFFCF7] px-4 pb-6 pt-5 sm:px-6">
         {children}
@@ -361,3 +309,4 @@ const Modal = ({ close, children, title = "Folange Dashboard" }) => (
   </div>
 );
 export default Dashboard;
+

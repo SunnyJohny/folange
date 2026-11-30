@@ -4,6 +4,8 @@ import {
   FaWhatsapp,
   FaFacebook,
   FaInstagram,
+  FaPhoneAlt,
+  FaMapMarkerAlt,
 } from "react-icons/fa";
 
 const socialMediaLinks = [
@@ -27,8 +29,10 @@ const socialMediaLinks = [
 const quickLinks = [
   { link: "Home", path: "home" },
   { link: "Store", path: "store" },
-  { link: "Academy", path: "academy" },
-  { link: "Gallery", path: "gallery" },
+  { link: "Spa & Wellness", path: "spa" },
+  { link: "About Us", path: "about" },
+  // { link: "Academy", path: "academy" },
+  // { link: "Gallery", path: "gallery" },
   { link: "FAQ", path: "faq" },
   { link: "Contact", path: "contact" },
 ];
@@ -90,14 +94,14 @@ const Footer = () => {
 
             <p className="text-sm text-[#756653] mt-4 leading-7">
               Welcome to Folange Beauty Lounge, your destination for
-              beauty, wellness, cosmetics, and beauty education.
-              Explore our Store, discover learning opportunities
-              through Folange Academy, and experience our world
-              of beauty and style.
+              beauty, wellness, cosmetics, and spa treatments.
+              Explore our Store, discover our spa and wellness
+              services, and experience our world of beauty,
+              relaxation, and personal care.
             </p>
 
             <p className="text-xs tracking-widest uppercase text-[#A17A28] mt-5">
-              Beauty · Wellness · Education
+              Beauty &middot; Wellness &middot; Spa
             </p>
 
           </div>
@@ -159,7 +163,7 @@ const Footer = () => {
                   href="tel:+2348066044777"
                   className="hover:text-[#8A6517] hover:underline transition-colors duration-300"
                 >
-                  <span className="mr-2">📞</span>
+                  <FaPhoneAlt className="inline-block mr-2" />
                   +234 806 604 4777
                 </a>
               </p>
@@ -171,13 +175,13 @@ const Footer = () => {
                   rel="noopener noreferrer"
                   className="hover:text-[#8A6517] hover:underline transition-colors duration-300"
                 >
-                  <span className="mr-2">💬</span>
+                  <FaWhatsapp className="inline-block mr-2" />
                   Chat with us on WhatsApp
                 </a>
               </p>
 
               <p className="leading-6">
-                <span className="mr-2">📍</span>
+                <FaMapMarkerAlt className="inline-block mr-2" />
                 Festrut Estate, Katampe Road,
                 <br />
                 Kado, Abuja, FCT, Nigeria.
@@ -193,7 +197,7 @@ const Footer = () => {
         <div className="mt-12 border-t border-[#C6AD7D]/50 pt-6 text-center">
 
           <p className="text-sm text-[#756653]">
-            © {new Date().getFullYear()}{" "}
+            &copy; {new Date().getFullYear()}{" "}
             <strong className="text-[#8A6517]">
               Folange Beauty Lounge
             </strong>
@@ -201,7 +205,7 @@ const Footer = () => {
           </p>
 
           <p className="text-xs text-[#A17A28] mt-2 italic">
-            Beauty · Wellness · Education
+            Beauty &middot; Wellness &middot; Spa
           </p>
 
           <p className="text-xs text-[#8A7860] mt-3">
@@ -211,6 +215,13 @@ const Footer = () => {
               className="font-semibold text-[#8A6517] hover:underline"
             >
               Jay Cloud Digital
+            </a>
+            <span className="mx-2">|</span>
+            <a
+              href="tel:+2348030611606"
+              className="font-semibold text-[#8A6517] hover:underline"
+            >
+              0803 061 1606
             </a>
           </p>
 
@@ -222,3 +233,4 @@ const Footer = () => {
 };
 
 export default Footer;
+

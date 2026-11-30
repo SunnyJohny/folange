@@ -339,7 +339,7 @@ function DeferredSpa() {
   return (
     <DeferredCatalogue
       sectionId="spa"
-      title="Spa & Wellness"
+      title="Spa & Beauty Services"
       description="Relax. Rejuvenate. Restore."
     >
       <Spa />
@@ -416,14 +416,14 @@ function App() {
     const sectionMap = {
       category: "cookingitems",
       preorder: "orders",
-      available: "services",
+      available: "spa",
       wishlist: "testimonials",
       faq: "faq",
 
       // Dedicated Folange sections
       spa: "spa",
-      services: "services",
-      beautyServices: "services",
+      services: "spa",
+      beautyServices: "spa",
       store: "store",
       home: "home",
       gallery: "gallery",
@@ -500,13 +500,13 @@ function App() {
               <DeferredSpa />
 
               {/* Dedicated Folange Beauty Services */}
-              <DeferredBeautyServices />
+              {/* Beauty Services merged into Spa */}
 
               {/* Folange Beauty Academy temporarily disabled */}
               {/* <Academy /> */}
 
               {/* Public Folange Gallery */}
-              <Gallery />
+              {/* <DeferredGallery /> */}
 
               {/* About Folange */}
               <AboutUs />
@@ -612,10 +612,7 @@ function App() {
         ================================================== */}
 
         {/* Retain existing gallery upload/manage page */}
-        <Route
-          path="/gallery"
-          element={<GalleryManager />}
-        />
+        {/* Gallery management temporarily disabled */}
 
       </Routes>
 
@@ -648,3 +645,42 @@ function App() {
 }
 
 export default App;
+
+
+const DeferredGallery = () => {
+  const ref = React.useRef(null);
+  const [ready, setReady] = React.useState(false);
+
+  React.useEffect(() => {
+    if (ready || !ref.current) return;
+
+    if (!("IntersectionObserver" in window)) {
+      setReady(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setReady(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "300px" }
+    );
+
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [ready]);
+
+  return (
+    <div ref={ref}>
+      {ready ? <Gallery /> : (
+        <section id="gallery" className="min-h-[180px] bg-[#FFFCF7]" />
+      )}
+    </div>
+  );
+};
+
+
+

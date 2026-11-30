@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useMyContext } from "../Context/MyContext";
 import { IoClose } from "react-icons/io5";
 import { toast } from "react-toastify";
@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 
 // Folange bookings only. Never read or modify an order or another store's data.
 const EMPTY = Object.freeze([]);
-const money = value => value == null ? "â€”" : new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" }).format(value);
+const money = value => value == null ? "—" : new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" }).format(value);
 const number = value => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 const keyOf = b => `${b.userId}/${b.bookingId || b.id}`;
 const itemsOf = b => Array.isArray(b.items) ? b.items : EMPTY;
@@ -18,7 +18,7 @@ const dateOf = value => {
   const d = value?.toDate ? value.toDate() : typeof value.seconds === "number" ? new Date(value.seconds * 1000) : new Date(value);
   return Number.isFinite(d.getTime()) ? d : null;
 };
-const dateLabel = value => dateOf(value)?.toLocaleString("en-NG", { timeZone: "Africa/Lagos" }) || "â€”";
+const dateLabel = value => dateOf(value)?.toLocaleString("en-NG", { timeZone: "Africa/Lagos" }) || "—";
 const dateKey = value => {
   const d = dateOf(value);
   if (!d) return "";
@@ -26,11 +26,11 @@ const dateKey = value => {
   const p = Object.fromEntries(parts.map(x => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}`;
 };
-const appointmentOf = b => `${b.appointment?.date || "â€”"} ${b.appointment?.time || ""}`.trim();
+const appointmentOf = b => `${b.appointment?.date || "—"} ${b.appointment?.time || ""}`.trim();
 const accountOf = b => {
   const p = b.payment || {};
   const n = String(p.paidIntoAccount || p.accountNumber || p.vaNuban || p.vaNUBAN || p.paystack?.accountNumber || "").replace(/\D/g, "");
-  return n.length >= 7 ? `${n.slice(0, 3)}****${n.slice(-4)}` : "â€”";
+  return n.length >= 7 ? `${n.slice(0, 3)}****${n.slice(-4)}` : "—";
 };
 // Canonical cumulative service principal is authoritative; do not add the
 // deposit and balance inflows again, or infer money received from paidAt.
@@ -130,7 +130,7 @@ export default function BookingsTable({ onClose }) {
   const canReviewBalance = b => b.userId === currentUser?.uid && paymentInfo(b).consistent && paymentInfo(b).balance > 0 && b.balancePayment?.enabled === true && !["Cancelled", "Expired", "No Show"].includes(statusOf(b));
   const statuses = [...new Set(safeRows.map(statusOf))].sort();
   const p = selected ? paymentInfo(selected) : null;
-  if (loadingUser) return <p className="p-6">Loading accountâ€¦</p>;
+  if (loadingUser) return <p className="p-6">Loading account…</p>;
   if (!currentUser?.uid) return <div className="p-6">Please sign in to view bookings. <button className={button} onClick={close}>Close</button></div>;
   return (
     <div className="p-4 sm:p-6 bg-white rounded-2xl shadow-lg w-full max-w-7xl mx-auto mb-24 text-[#3F3528]">
@@ -139,7 +139,7 @@ export default function BookingsTable({ onClose }) {
         <div className="flex flex-wrap gap-2"><button type="button" className={button} disabled={bookingsLoading || !refresh} onClick={() => refresh?.(true)}>Refresh bookings</button><button type="button" className={primary} disabled={!filtered.length || bookingsLoading || !!bookingsError} onClick={() => printNode(printAllRef.current, false)}>Print Bookings</button><button type="button" aria-label="Close bookings" className={button} onClick={close}><IoClose size={20}/></button></div>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-        <label className="text-sm">Search name / booking / treatment<input className={input} value={search} onChange={e => setSearch(e.target.value)} placeholder="Customer, phone, service, IDâ€¦"/></label>
+        <label className="text-sm">Search name / booking / treatment<input className={input} value={search} onChange={e => setSearch(e.target.value)} placeholder="Customer, phone, service, ID…"/></label>
         <label className="text-sm">Date filter<select className={input} value={dateMode} onChange={e => setDateMode(e.target.value)}><option value="appointment">Appointment date</option><option value="created">Booking creation date</option></select></label>
         <label className="text-sm">From<input type="date" className={input} value={fromDate} onChange={e => setFromDate(e.target.value)}/></label>
         <label className="text-sm">To<input type="date" className={input} value={toDate} onChange={e => setToDate(e.target.value)}/></label>
@@ -149,20 +149,20 @@ export default function BookingsTable({ onClose }) {
         <button type="button" className={`${button} self-end`} onClick={clear}>Clear filters</button>
       </div>
       {fromDate && toDate && fromDate > toDate && <p role="alert" className="text-red-700 mb-3">From date must not be after To date.</p>}
-      {bookingsLoading && <p role="status" className="mb-3">Loading bookingsâ€¦</p>}
+      {bookingsLoading && <p role="status" className="mb-3">Loading bookings…</p>}
       {bookingsError && <p role="alert" className="bg-red-50 text-red-800 p-3 rounded mb-3">Unable to refresh bookings: {bookingsError}. Displayed records may be stale.</p>}
       {!refresh && <p role="alert">Booking retrieval is not connected to MyContext.</p>}
       <div ref={printAllRef}>
-        <h3 className="font-semibold mb-3">Booking report Â· {filtered.length} records</h3>
+        <h3 className="font-semibold mb-3">Booking report · {filtered.length} records</h3>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
           {[["Bookings", filtered.length], ["Service value", money(totals.value)], ["Service amount paid", money(totals.paid)], ["Service balance", money(totals.balance)]].map(([label,value]) => <div key={label} className="border border-[#E6D5A9] bg-[#FFFCF7] rounded-xl p-3"><p className="text-xs">{label}</p><strong className="text-lg">{value}</strong></div>)}
         </div>
-        <p className="text-xs mb-3">Unpaid: {totals.pending} Â· Records requiring financial review: {totals.review}. Totals include filtered pending and cancelled records; they are not recognised revenue. Missing amounts are excluded.</p>
+        <p className="text-xs mb-3">Unpaid: {totals.pending} · Records requiring financial review: {totals.review}. Totals include filtered pending and cancelled records; they are not recognised revenue. Missing amounts are excluded.</p>
         <div className="overflow-x-auto border border-[#E6D5A9] rounded-xl">
           <table className="min-w-[1550px] w-full text-sm text-left">
             <thead className="bg-[#8A6517] text-white"><tr>{["SN","Booking ID","Customer","Treatment / Service","Type","Appointment (WAT)","Duration","Service cost","Initial payable","Service paid","Service balance","Payment","Paid into (VA)","Booking status","Created"].map(h => <th key={h} className="p-3">{h}</th>)}<th className="p-3 no-print">Action</th></tr></thead>
             <tbody>{filtered.map((b,index) => { const pi = paymentInfo(b); return <tr key={keyOf(b)} className={`border-b ${pi.label === "Unpaid" ? "bg-gray-50 text-gray-600" : "hover:bg-[#FFFCF7]"}`}>
-              <td className="p-3">{index+1}</td><td className="p-3 break-all">{b.bookingId || b.id}</td><td className="p-3">{customerOf(b)}<div className="text-xs">{b.customer?.phone}</div></td><td className="p-3">{itemsOf(b).map(i => i.name || "Service").join(", ") || "â€”"}</td><td className="p-3">{typeOf(b)}</td><td className="p-3 whitespace-nowrap">{appointmentOf(b)}</td><td className="p-3">{b.appointment?.duration ?? "â€”"} min</td><td className="p-3">{money(pi.total)}</td><td className="p-3">{money(pi.payable)}</td><td className="p-3 font-semibold">{money(pi.paid)}</td><td className="p-3 font-semibold">{money(pi.balance)}</td><td className="p-3"><span className={`rounded-full px-2 py-1 text-xs ${badge(pi.label)}`}>{pi.label}</span><div className="text-xs mt-1">{b.payment?.provider || "Not selected"}</div></td><td className="p-3">{accountOf(b)}</td><td className="p-3"><span className={`rounded-full px-2 py-1 text-xs ${badge(statusOf(b))}`}>{statusOf(b)}</span></td><td className="p-3">{dateLabel(b.createdAt)}</td><td className="p-3 no-print"><button type="button" className={button} onClick={() => setSelectedKey(keyOf(b))}>View details</button></td>
+              <td className="p-3">{index+1}</td><td className="p-3 break-all">{b.bookingId || b.id}</td><td className="p-3">{customerOf(b)}<div className="text-xs">{b.customer?.phone}</div></td><td className="p-3">{itemsOf(b).map(i => i.name || "Service").join(", ") || "—"}</td><td className="p-3">{typeOf(b)}</td><td className="p-3 whitespace-nowrap">{appointmentOf(b)}</td><td className="p-3">{b.appointment?.duration ?? "—"} min</td><td className="p-3">{money(pi.total)}</td><td className="p-3">{money(pi.payable)}</td><td className="p-3 font-semibold">{money(pi.paid)}</td><td className="p-3 font-semibold">{money(pi.balance)}</td><td className="p-3"><span className={`rounded-full px-2 py-1 text-xs ${badge(pi.label)}`}>{pi.label}</span><div className="text-xs mt-1">{b.payment?.provider || "Not selected"}</div></td><td className="p-3">{accountOf(b)}</td><td className="p-3"><span className={`rounded-full px-2 py-1 text-xs ${badge(statusOf(b))}`}>{statusOf(b)}</span></td><td className="p-3">{dateLabel(b.createdAt)}</td><td className="p-3 no-print"><button type="button" className={button} onClick={() => setSelectedKey(keyOf(b))}>View details</button></td>
             </tr>; })}</tbody>
           </table>
           {!filtered.length && !bookingsLoading && !bookingsError && <p className="text-center p-8">{bookingsLoaded ? "No matching bookings found." : "Bookings have not been loaded yet."}</p>}
@@ -172,10 +172,10 @@ export default function BookingsTable({ onClose }) {
         <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-5" onClick={e => e.stopPropagation()}>
           <div className="flex justify-between items-center mb-4"><h3 className="font-bold text-lg">Booking details</h3><button type="button" aria-label="Close receipt" onClick={() => setSelectedKey("")}><IoClose size={24}/></button></div>
           <div ref={printRef} className="receipt-body border border-[#E6D5A9] rounded-xl p-4 text-sm">
-            <h2 className="text-center font-serif text-xl">FOLANGE</h2><p className="text-center font-semibold">Beauty Lounge</p><p className="text-center">{p.consistent && p.paid > 0 ? "Booking payment statement" : "Booking summary â€” not a payment receipt"}</p><hr className="my-3"/>
-            <ReceiptLine label="Booking ID" value={selected.bookingId || selected.id}/><ReceiptLine label="Customer" value={customerOf(selected)}/><ReceiptLine label="Phone" value={selected.customer?.phone || "â€”"}/><ReceiptLine label="Email" value={selected.customer?.email || selected.userEmail || "â€”"}/><ReceiptLine label="Created" value={dateLabel(selected.createdAt)}/><ReceiptLine label="Type" value={typeOf(selected)}/><ReceiptLine label="Appointment (WAT)" value={appointmentOf(selected)}/><ReceiptLine label="Duration" value={`${selected.appointment?.duration ?? "â€”"} minutes`}/><ReceiptLine label="Appointment status" value={selected.appointment?.status || "Requested"}/><ReceiptLine label="Booking status" value={statusOf(selected)}/><hr className="my-3"/>
-            {itemsOf(selected).map((i,index) => <div key={`${i.serviceId || "item"}-${index}`}><ReceiptLine label={`${i.name || "Service"} Ã— ${i.quantity ?? 1}`} value={money(number(i.price))}/><p className="text-xs">{i.category} Â· {i.duration ?? "â€”"} min</p></div>)}<hr className="my-3"/>
-            <ReceiptLine label="Service cost" value={money(p.total)}/><ReceiptLine label="Payment preference" value={selected.paymentOption === "deposit" ? `Deposit (${selected.depositPercentage}%)` : "Full payment"}/><ReceiptLine label="Initial payment principal" value={money(number(selected.payableBase))}/><ReceiptLine label="Initial payment charge" value={money(p.fee)}/><ReceiptLine label="Initial payable" value={money(p.payable)}/><ReceiptLine label="Service amount paid" value={money(p.paid)}/><ReceiptLine label="Outstanding service balance" value={money(p.balance)}/><ReceiptLine label="Payment status" value={p.label}/><ReceiptLine label="Provider" value={selected.payment?.provider || "â€”"}/><ReceiptLine label="Payment reference" value={selected.payment?.reference || "â€”"}/><ReceiptLine label="Paid into (masked)" value={accountOf(selected)}/><ReceiptLine label="Recorded payment date" value={dateLabel(selected.payment?.paidAt)}/>
+            <h2 className="text-center font-serif text-xl">FOLANGE</h2><p className="text-center font-semibold">Beauty Lounge</p><p className="text-center">{p.consistent && p.paid > 0 ? "Booking payment statement" : "Booking summary — not a payment receipt"}</p><hr className="my-3"/>
+            <ReceiptLine label="Booking ID" value={selected.bookingId || selected.id}/><ReceiptLine label="Customer" value={customerOf(selected)}/><ReceiptLine label="Phone" value={selected.customer?.phone || "—"}/><ReceiptLine label="Email" value={selected.customer?.email || selected.userEmail || "—"}/><ReceiptLine label="Created" value={dateLabel(selected.createdAt)}/><ReceiptLine label="Type" value={typeOf(selected)}/><ReceiptLine label="Appointment (WAT)" value={appointmentOf(selected)}/><ReceiptLine label="Duration" value={`${selected.appointment?.duration ?? "—"} minutes`}/><ReceiptLine label="Appointment status" value={selected.appointment?.status || "Requested"}/><ReceiptLine label="Booking status" value={statusOf(selected)}/><hr className="my-3"/>
+            {itemsOf(selected).map((i,index) => <div key={`${i.serviceId || "item"}-${index}`}><ReceiptLine label={`${i.name || "Service"} Ã— ${i.quantity ?? 1}`} value={money(number(i.price))}/><p className="text-xs">{i.category} · {i.duration ?? "—"} min</p></div>)}<hr className="my-3"/>
+            <ReceiptLine label="Service cost" value={money(p.total)}/><ReceiptLine label="Payment preference" value={selected.paymentOption === "deposit" ? `Deposit (${selected.depositPercentage}%)` : "Full payment"}/><ReceiptLine label="Initial payment principal" value={money(number(selected.payableBase))}/><ReceiptLine label="Initial payment charge" value={money(p.fee)}/><ReceiptLine label="Initial payable" value={money(p.payable)}/><ReceiptLine label="Service amount paid" value={money(p.paid)}/><ReceiptLine label="Outstanding service balance" value={money(p.balance)}/><ReceiptLine label="Payment status" value={p.label}/><ReceiptLine label="Provider" value={selected.payment?.provider || "—"}/><ReceiptLine label="Payment reference" value={selected.payment?.reference || "—"}/><ReceiptLine label="Paid into (masked)" value={accountOf(selected)}/><ReceiptLine label="Recorded payment date" value={dateLabel(selected.payment?.paidAt)}/>
             {!p.consistent && <p className="text-red-700">Financial amounts require verification; this statement is not proof of payment.</p>}
             <hr className="my-3"/><p className="text-center">Thank you for choosing Folange Beauty Lounge.</p><p className="text-center text-xs">A requested appointment is not a confirmed reservation.</p>
           </div>

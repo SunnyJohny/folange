@@ -57,7 +57,7 @@ export default function CookingItems() {
     colorImages: {},
     sizeImages: {},
     available: true,
-    status: "Available",
+    status: "Out of Stock",
     trackingStage: "Pending",
     wishes: 0,
     wishedBy: [],
@@ -717,7 +717,7 @@ export default function CookingItems() {
     }
 
     const safeCategory = category?.toString().trim() || "Uncategorized";
-    const safeStatus = status || "Available";
+    const safeStatus = (editingCookingItem ? computeTotalStock(editingCookingItem) + Math.max(0, Number(restockAmount) || 0) : Math.max(Number(quantity) || 0, (colors || []).reduce((sum, v) => sum + (Number(v.quantity) || 0), 0), (sizes || []).reduce((sum, v) => sum + (Number(v.quantity) || 0), 0))) > 0 ? "Available" : "Out of Stock";
     const safeTrackingStage = trackingStage || "Pending";
 
     const invalidReadyColor = (colors || []).find(
@@ -939,6 +939,7 @@ export default function CookingItems() {
             available: true,
             restockHistory: arrayUnion(restockEntry),
             quantity: increment(totalDelta),
+             status: "Available",
           }),
         );
 
@@ -1044,6 +1045,7 @@ export default function CookingItems() {
           sanitize({
             ...updatePayload,
             quantity: computedQty,
+            status: computedQty > 0 ? "Available" : "Out of Stock",
             createdAt: serverTimestamp(),
             restockHistory: [
               {
@@ -1073,7 +1075,7 @@ export default function CookingItems() {
         colorImages: {},
         sizeImages: {},
         available: true,
-        status: "Available",
+        status: "Out of Stock",
         trackingStage: "Pending",
         quantity: 0,
         restockAmount: 0,
@@ -1749,9 +1751,7 @@ export default function CookingItems() {
 
       const parentQty = parentItem && !hasVariantsFlag ? Number(computeTotalStock(parentItem)) || 0 : null;
 
-      const isPreOrder = normalize(item.status || "") === "preorder";
-
-      if (parentQty !== null && parentQty <= 0 && !isPreOrder) {
+if (!Number.isInteger(Number(quantity)) || Number(quantity) < 1 || item.available === false || (!hasVariantsFlag && Number(parentQty ?? computeTotalStock(item)) < Number(quantity))) {
         toast.error("This item is out of stock and cannot be added to cart.");
         return false;
       }
@@ -1767,7 +1767,7 @@ export default function CookingItems() {
       if (hasVariantsFlag) {
         const availableQty = getVariantQuantity(item, chosenColor, chosenSize, lastVariantSelection);
 
-        if (availableQty < Number(quantity || 1) && !isPreOrder) {
+        if (availableQty < Number(quantity || 1)) {
           toast.error("Requested quantity exceeds available stock for this variant.");
           return false;
         }
@@ -1841,7 +1841,7 @@ export default function CookingItems() {
         image: variantImage,
         quantity: selectedQuantity,
         addedAt: Date.now(),
-        status: item.status || "Available",
+        status: "Available",
         variantPrice: resolvedPrice,
         price: resolvedPrice,
 
@@ -2194,7 +2194,7 @@ export default function CookingItems() {
                 colorImages: {},
                 sizeImages: {},
                 available: true,
-                status: "Available",
+                status: "Out of Stock",
                 trackingStage: "Pending",
                 wishes: 0,
                 wishedBy: [],
@@ -2234,10 +2234,10 @@ export default function CookingItems() {
                 >
                   <span
                     className={`absolute top-2 left-2 px-2 py-1 text-xs rounded text-white ${
-                      normalize(item.status) === "available" ? "bg-green-600" : "bg-yellow-600"
+                      stockTotal > 0 ? "bg-green-600" : "bg-red-600"
                     }`}
                   >
-                    {item.status}
+                    {stockTotal > 0 ? "Available" : "Out of Stock"}
                   </span>
 
                   <div className="absolute top-2 right-2 px-2 py-1 text-xs rounded text-white bg-gray-800">
@@ -2285,11 +2285,11 @@ export default function CookingItems() {
 
                     <button
                       onClick={(e) => handleGridAddClick(e, item)}
-                      disabled={loadingItemId === item.id}
-                      className="folange-gold-button px-3 py-1 rounded"
+                      disabled={loadingItemId === item.id || stockTotal <= 0 || item.available === false}
+                      className="folange-gold-button px-3 py-1 rounded disabled:opacity-50 disabled:cursor-not-allowed"
                       type="button"
                     >
-                      {loadingItemId === item.id
+                      {stockTotal <= 0 ? "Out of Stock" : loadingItemId === item.id
                         ? "Adding..."
                         : itemHasVariants
                           ? "Select Options"
@@ -2332,10 +2332,10 @@ export default function CookingItems() {
                 >
                   <span
                     className={`absolute top-2 left-2 px-2 py-1 text-xs rounded text-white ${
-                      normalize(item.status) === "available" ? "bg-green-600" : "bg-yellow-600"
+                      stockTotal > 0 ? "bg-green-600" : "bg-red-600"
                     }`}
                   >
-                    {item.status}
+                    {stockTotal > 0 ? "Available" : "Out of Stock"}
                   </span>
 
                   <div className="absolute top-2 right-2 px-2 py-1 text-xs rounded text-white bg-gray-800">
@@ -2383,11 +2383,11 @@ export default function CookingItems() {
 
                     <button
                       onClick={(e) => handleGridAddClick(e, item)}
-                      disabled={loadingItemId === item.id}
-                      className="folange-gold-button px-3 py-1 rounded"
+                      disabled={loadingItemId === item.id || stockTotal <= 0 || item.available === false}
+                      className="folange-gold-button px-3 py-1 rounded disabled:opacity-50 disabled:cursor-not-allowed"
                       type="button"
                     >
-                      {loadingItemId === item.id
+                      {stockTotal <= 0 ? "Out of Stock" : loadingItemId === item.id
                         ? "Adding..."
                         : itemHasVariants
                           ? "Select Options"
@@ -2576,10 +2576,10 @@ export default function CookingItems() {
               Status:{" "}
               <span
                 className={`px-2 py-1 text-xs rounded text-white ${
-                  normalize(selectedItem.status) === "available" ? "bg-green-600" : "bg-yellow-600"
+                  getSelectedItemCurrentStock(selectedItem) > 0 ? "bg-green-600" : "bg-red-600"
                 }`}
               >
-                {selectedItem.status}
+                {getSelectedItemCurrentStock(selectedItem) > 0 ? "Available" : "Out of Stock"}
               </span>
             </p>
 
@@ -2606,9 +2606,9 @@ export default function CookingItems() {
             </p>
 
             <p className="mt-2 text-sm text-gray-600">
-              {normalize(selectedItem.status) === "available"
+              {getSelectedItemCurrentStock(selectedItem) > 0
                 ? "✅ This item is in stock and ready for delivery."
-                : "Please contact Folange for the current availability and delivery estimate."}
+                : "This product is currently out of stock. Please check back after restocking."}
             </p>
 
             {/* Variant price display */}
@@ -2738,11 +2738,11 @@ export default function CookingItems() {
 
                     if (ok) setShowAddedModalItemId(selectedItem.id);
                   }}
-                  disabled={loadingItemId === selectedItem.id}
-                  className="folange-gold-button px-4 py-2 rounded"
+                  disabled={loadingItemId === selectedItem.id || getSelectedItemCurrentStock(selectedItem) <= 0 || selectedItem.available === false}
+                  className="folange-gold-button px-4 py-2 rounded disabled:opacity-50 disabled:cursor-not-allowed"
                   type="button"
                 >
-                  {loadingItemId === selectedItem.id ? "Adding..." : `Add ${selectedQty} to Cart`}
+                  {getSelectedItemCurrentStock(selectedItem) <= 0 ? "Out of Stock" : loadingItemId === selectedItem.id ? "Adding..." : `Add ${selectedQty} to Cart`}
                 </button>
               )}
             </div>
@@ -3465,10 +3465,19 @@ export default function CookingItems() {
                               min="0"
                               placeholder="Qty"
                               value={c.quantity}
-                              readOnly
-                              onFocus={handleQtyEditAttempt}
-                              className="border px-2 py-1 w-20 rounded bg-gray-50 cursor-not-allowed"
-                              title="To change variant stock go to Inventory → Restock this variant"
+                              readOnly={Boolean(editingCookingItem)}
+                              onChange={(e) => {
+                                const qty = Math.max(0, parseInt(e.target.value, 10) || 0);
+                                setNewCookingItem((prev) => ({
+                                  ...prev,
+                                  colors: prev.colors.map((v) =>
+                                    getName(v) === cname
+                                      ? { ...v, quantity: qty }
+                                      : v
+                                  ),
+                                }));
+                              }}
+                              className="border px-2 py-1 w-20 rounded"
                             />
 
                             <input
@@ -3626,10 +3635,19 @@ export default function CookingItems() {
                               min="0"
                               placeholder="Qty"
                               value={s.quantity}
-                              readOnly
-                              onFocus={handleQtyEditAttempt}
-                              className="border px-2 py-1 w-20 rounded bg-gray-50 cursor-not-allowed"
-                              title="To change variant stock go to Inventory → Restock this variant"
+                              readOnly={Boolean(editingCookingItem)}
+                              onChange={(e) => {
+                                const qty = Math.max(0, parseInt(e.target.value, 10) || 0);
+                                setNewCookingItem((prev) => ({
+                                  ...prev,
+                                  sizes: prev.sizes.map((v) =>
+                                    getName(v) === sname
+                                      ? { ...v, quantity: qty }
+                                      : v
+                                  ),
+                                }));
+                              }}
+                              className="border px-2 py-1 w-20 rounded"
                             />
 
                             <input
@@ -3680,18 +3698,10 @@ export default function CookingItems() {
                         checked={!!newCookingItem.available}
                         onChange={handleInputChange}
                       />{" "}
-                      Available
+                      Visible to customers
                     </label>
 
-                    <select
-                      name="status"
-                      value={newCookingItem.status}
-                      onChange={handleInputChange}
-                      className="ml-auto border px-2 py-1 rounded"
-                    >
-                      <option value="Available">Available</option>
-                      <option value="Pre-Order">Pre-Order</option>
-                    </select>
+                    <span className="ml-auto text-xs font-semibold text-[#8A6517]">Status is determined automatically by stock.</span>
                   </div>
 
                   {/* STOCK (ONLY IF NO VARIANTS) */}
@@ -3703,10 +3713,8 @@ export default function CookingItems() {
                         type="number"
                         min="0"
                         value={newCookingItem.quantity}
-                        readOnly
-                        onFocus={handleQtyEditAttempt}
-                        className="w-full border px-3 py-2 rounded bg-gray-50 cursor-not-allowed"
-                        title="To change stock quantities please use Inventory → Restock"
+                        onChange={handleInputChange}
+                        className="w-full border px-3 py-2 rounded"
                       />
                     </div>
                   )}
@@ -3759,7 +3767,7 @@ export default function CookingItems() {
                     <button
                       onClick={handleSubmitCookingItem}
                       disabled={Boolean(loadingItemId?.startsWith("shipment"))}
-                      className="folange-gold-button px-4 py-2 rounded"
+                      className="folange-gold-button px-4 py-2 rounded disabled:opacity-50 disabled:cursor-not-allowed"
                       type="button"
                     >
                       {loadingItemId === "shipment-product-form"

@@ -1,4 +1,3 @@
-
 import React from "react";
 import { motion } from "framer-motion";
 import {
@@ -94,8 +93,7 @@ const AboutUs = () => {
         </h2>
 
         <p className="text-sm text-[#8C8171]">
-          Home &gt;{" "}
-          <span className="font-bold text-[#8A6517]">About Us</span>
+          Home &gt; <span className="font-bold text-[#8A6517]">About Us</span>
         </p>
 
         <div className="mx-auto mt-5 h-1 w-20 rounded-full bg-[#D4AF37]" />
@@ -116,10 +114,8 @@ const AboutUs = () => {
         {/* Description */}
         <div>
           <p className="mb-6 text-lg leading-relaxed text-[#6D5A45]">
-            <strong className="text-[#8A6517]">
-              Folange Beauty Lounge
-            </strong>{" "}
-            is a beauty, wellness, and spa destination dedicated to cosmetics,
+            <strong className="text-[#8A6517]">Folange Beauty Lounge</strong> is
+            a beauty, wellness, and spa destination dedicated to cosmetics,
             skincare, makeup, personal beauty care, and relaxation. We aim to
             provide a welcoming experience where customers can discover beauty
             essentials and explore services that complement their individual
@@ -162,9 +158,22 @@ const AboutUs = () => {
       {/* Services Section */}
       <div id="services" className="mb-16 scroll-mt-28">
         <div className="mb-10 text-center">
-          <p className="mb-2 text-sm font-semibold uppercase tracking-[0.2em] text-[#8A6517]">
+          <a
+            href="/#spa"
+            onClick={(e) => {
+              const spaSection = document.getElementById("spa");
+              if (spaSection) {
+                e.preventDefault();
+                spaSection.scrollIntoView({
+                  behavior: "smooth",
+                  block: "start",
+                });
+              }
+            }}
+            className="mb-2 inline-block cursor-pointer text-sm font-semibold uppercase tracking-[0.2em] text-[#8A6517] transition-all duration-300 hover:text-[#D4AF37] hover:underline"
+          >
             What We Offer
-          </p>
+          </a>
 
           <h2 className="mb-4 text-3xl font-bold text-[#493723]">
             Our Beauty, Wellness & Spa Services
@@ -172,8 +181,8 @@ const AboutUs = () => {
 
           <p className="mx-auto max-w-2xl leading-relaxed text-[#8C8171]">
             Discover the Folange experience, bringing together beauty
-            essentials, skincare, spa and wellness offerings, personal care,
-            and learning opportunities in one destination.
+            essentials, skincare, spa and wellness offerings, personal care, and
+            learning opportunities in one destination.
           </p>
 
           <div className="mx-auto mt-4 h-1 w-16 rounded-full bg-[#D4AF37]" />
@@ -214,9 +223,17 @@ const AboutUs = () => {
 
                 {service.bookingMessage && (
                   <a
-                    href={`https://wa.me/2348066044777?text=${encodeURIComponent(service.bookingMessage)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href="/#spa"
+                    onClick={(e) => {
+                      const spaSection = document.getElementById("spa");
+                      if (spaSection) {
+                        e.preventDefault();
+                        spaSection.scrollIntoView({
+                          behavior: "smooth",
+                          block: "start",
+                        });
+                      }
+                    }}
                     className="mt-5 inline-flex items-center justify-center rounded-md border border-[#D4AF37] bg-[#D4AF37] px-4 py-2 text-sm font-semibold text-[#3F3528] transition hover:bg-[#E7C65C]"
                   >
                     Book an Appointment
@@ -250,9 +267,7 @@ const AboutUs = () => {
                 <FaGem className="text-xl text-[#8A6517]" />
               </div>
 
-              <h4 className="text-2xl font-bold text-[#493723]">
-                Our Vision
-              </h4>
+              <h4 className="text-2xl font-bold text-[#493723]">Our Vision</h4>
             </div>
 
             <p className="text-lg leading-relaxed text-[#6D5A45]">
@@ -270,16 +285,13 @@ const AboutUs = () => {
                 <FaHeart className="text-xl text-[#8A6517]" />
               </div>
 
-              <h4 className="text-2xl font-bold text-[#493723]">
-                Our Mission
-              </h4>
+              <h4 className="text-2xl font-bold text-[#493723]">Our Mission</h4>
             </div>
 
             <p className="text-lg leading-relaxed text-[#6D5A45]">
               To provide a welcoming beauty and wellness experience through
-              carefully presented products, spa and self-care offerings,
-              useful beauty resources, and opportunities for skills
-              development.
+              carefully presented products, spa and self-care offerings, useful
+              beauty resources, and opportunities for skills development.
             </p>
           </div>
         </div>

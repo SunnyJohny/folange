@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from "react";
 import {
   FaHeart,
-  FaShoppingCart,
+  FaCalendarCheck,
   FaCheckCircle,
   FaClipboardList,
   FaListUl,
@@ -58,7 +58,7 @@ const BottomNav = () => {
     if (normalizedFilter === "available") {
       setActiveTab("available");
     } else if (normalizedFilter === "preorder") {
-      setActiveTab("preorder");
+      setActiveTab("all");
     } else if (normalizedFilter === "wishlist") {
       setActiveTab("wishlist");
     } else {
@@ -119,9 +119,36 @@ const BottomNav = () => {
       return;
     }
 
-    if (tab === "preorder") {
-      setActiveTab("preorder");
-      applyProductFilter("Pre-Order");
+    if (tab === "bookings") {
+      setShowOrdersModal(false);
+      setActiveTab("bookings");
+
+      window.requestAnimationFrame(() => {
+        const target = document.getElementById("spa");
+
+        if (!target) {
+          console.warn("Spa section not found.");
+          return;
+        }
+
+        const header = document.querySelector("header");
+        const offset = header?.offsetHeight || 80;
+
+        const top =
+          target.getBoundingClientRect().top +
+          window.scrollY -
+          offset -
+          12;
+
+        window.scrollTo({
+          top: Math.max(top, 0),
+          behavior: "smooth",
+        });
+
+        window.history.replaceState(null, "", "#spa");
+        setActiveTab("bookings");
+      });
+
       return;
     }
 
@@ -146,7 +173,7 @@ const BottomNav = () => {
     if (normalizedFilter === "available") {
       setActiveTab("available");
     } else if (normalizedFilter === "preorder") {
-      setActiveTab("preorder");
+      setActiveTab("all");
     } else if (normalizedFilter === "wishlist") {
       setActiveTab("wishlist");
     } else {
@@ -161,9 +188,9 @@ const BottomNav = () => {
       icon: FaClipboardList,
     },
     {
-      id: "preorder",
-      label: "Pre-Order",
-      icon: FaShoppingCart,
+      id: "bookings",
+      label: "Bookings",
+      icon: FaCalendarCheck,
     },
     {
       id: "available",

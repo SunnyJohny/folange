@@ -277,6 +277,7 @@ export const MyContextProvider = ({ children }) => {
   const [orders, setOrders] = useState([]);
   const adminOrdersFetchPromiseRef = useRef(null);
   const hasLoadedFullAdminOrdersRef = useRef(false);
+  const adminOrdersMemoryCacheRef = useRef(null);
   const [trackingStages, setTrackingStages] = useState([]);
   const [showSignInModal, setShowSignInModal] = useState(false);
   const [showSignUpModal, setShowSignUpModal] = useState(false);
@@ -789,6 +790,7 @@ export const MyContextProvider = ({ children }) => {
       } else {
         setCurrentUser(null);
         hasLoadedFullAdminOrdersRef.current = false;
+        adminOrdersMemoryCacheRef.current = null;
         adminOrdersFetchPromiseRef.current = null;
         setOrders([]);
         setTransactions([]);
@@ -990,8 +992,8 @@ export const MyContextProvider = ({ children }) => {
     }
   }, []);
   useEffect(() => {
-    // Always fetch fresh on load so newly added products are never hidden by the cache.
-    refreshCookingItems(true);
+    // Reuse the product cache to reduce Firestore reads.
+    refreshCookingItems(false);
   }, [refreshCookingItems]);
   // -------------------------------------------
   // ORDERS
@@ -1031,6 +1033,19 @@ export const MyContextProvider = ({ children }) => {
       if (adminOrdersFetchPromiseRef.current) {
         return await adminOrdersFetchPromiseRef.current;
       }
+      const cachedOrders = adminOrdersMemoryCacheRef.current;
+      const ownerUid = auth.currentUser?.uid;
+
+      if (!ownerUid) return null;
+
+      if (
+        !force &&
+        cachedOrders?.uid === ownerUid &&
+        Date.now() - cachedOrders.at < cacheDuration
+      ) {
+        return cachedOrders.records;
+      }
+
       const fetchAllOrders = (async () => {
         const usersSnap = await getDocs(folangeUsersCollectionRef());
         const ordersByUser = await Promise.all(
@@ -1053,6 +1068,14 @@ export const MyContextProvider = ({ children }) => {
         );
         const allOrders = ordersByUser.flat();
         const sortedOrders = sortOrdersNewestFirst(allOrders);
+        if (auth.currentUser?.uid !== ownerUid) return null;
+
+        adminOrdersMemoryCacheRef.current = {
+          uid: ownerUid,
+          at: Date.now(),
+          records: sortedOrders,
+        };
+
         hasLoadedFullAdminOrdersRef.current = true;
         setOrders(sortedOrders);
         saveAdminOrdersCache(cacheKey, cacheTimeKey, sortedOrders);
@@ -1102,7 +1125,7 @@ export const MyContextProvider = ({ children }) => {
     if (!currentUser?.uid) return;
     if (currentUser.role !== "admin") return;
     if (!adminDataViewOpen) return;
-    refreshAdminOrders(true);
+    refreshAdminOrders(false);
   }, [currentUser, adminDataViewOpen, refreshAdminOrders]);
   // ✅ transactions load only when payments opens
   useEffect(() => {
@@ -1397,3 +1420,5 @@ export const MyContextProvider = ({ children }) => {
     </MyContext.Provider>
   );
 };
+
+

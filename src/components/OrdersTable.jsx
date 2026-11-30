@@ -7,16 +7,16 @@ import { db } from "../firebase";
 import { doc, getDoc, updateDoc, setDoc, serverTimestamp, arrayUnion } from "firebase/firestore";
 
 // ------------------------------------------------------------
-// ✅ CHAREX FIRESTORE ORDER PATH
+// ✅ FOLANGE FIRESTORE ORDER PATH
 // ------------------------------------------------------------
 // Orders are stored at:
-// charex/main/users/{uid}/orders/{orderId}
-const getCharexOrderPath = (userId, orderId) => {
+// folange/main/users/{uid}/orders/{orderId}
+const getFolangeOrderPath = (userId, orderId) => {
   const uid = String(userId || "").trim();
   const oid = String(orderId || "").trim();
 
-  if (!uid || !oid) return "";
-  return `charex/main/users/${uid}/orders/${oid}`;
+  if (!uid || !oid || uid.includes("/") || oid.includes("/")) return "";
+  return `folange/main/users/${uid}/orders/${oid}`;
 };
 
 const OrdersTable = ({ onClose }) => {
@@ -71,13 +71,8 @@ const OrdersTable = ({ onClose }) => {
   const printAllRef = useRef(null);
 
   const isAdmin = currentUser?.role === "admin";
-  const PAYMENT_REPAIR_EMAILS = useMemo(
-    () => ["blessingumeh63@gmail.com", "test5@gmail.com"],
-    []
-  );
-  const currentUserEmail = String(currentUser?.email || "").trim().toLowerCase();
-  const canRepairPaymentFields =
-    isAdmin || PAYMENT_REPAIR_EMAILS.includes(currentUserEmail);
+  // Folange payment repair is restricted to administrators.
+  const canRepairPaymentFields = isAdmin;
 
   const TRACKING_STAGES = useMemo(
     () => [
@@ -153,7 +148,11 @@ const OrdersTable = ({ onClose }) => {
 
   const hardGoCheckout = useCallback((urlPath, payload) => {
     try {
-      sessionStorage.setItem("charex_checkout_payload", JSON.stringify(payload || {}));
+      sessionStorage.setItem("folange_checkout_payload", JSON.stringify(payload || {}));
+      if (payload?.mode === "shipment" || payload?.mode === "balance") {
+        sessionStorage.setItem(`folange_${payload.mode}OrderPath`, payload.orderPath || "");
+        sessionStorage.setItem(`folange_${payload.mode}OrderId`, payload.orderId || "");
+      }
     } catch {}
 
     try {
@@ -713,7 +712,7 @@ const OrdersTable = ({ onClose }) => {
         while ((node = walker.nextNode())) {
           const text = (node.textContent || "").trim();
           if (!text) continue;
-          if (text.includes("Thank you for shopping with CHAREX")) {
+          if (text.includes("Thank you for shopping with FOLANGE")) {
             // find parent element to stop after
             const el = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
             if (!el) return true;
@@ -766,7 +765,7 @@ const OrdersTable = ({ onClose }) => {
         <html>
           <head>
             <meta name="viewport" content="width=device-width,initial-scale=1" />
-            <title>CHAREX Receipt</title>
+            <title>FOLANGE Receipt</title>
             <style>${css}</style>
           </head>
           <body>
@@ -1037,7 +1036,7 @@ const OrdersTable = ({ onClose }) => {
   const docRefFromPath = (path) => {
     const p = String(path || "").trim();
     const parts = p.split("/").filter(Boolean);
-    if (parts.length < 2 || parts.length % 2 !== 0) return null;
+    if (!/^folange\/main\/users\/[^/]+\/orders\/[^/]+$/.test(p)) return null;
 
     try {
       return doc(db, ...parts);
@@ -1053,13 +1052,13 @@ const OrdersTable = ({ onClose }) => {
 
     const storedPath = String(order?.orderPath || "").trim();
 
-    // Accept an already-correct CHAREX path. If an old users/{uid}/orders/{id}
-    // path is found on a legacy order, rebuild it using the new CHAREX structure.
-    if (storedPath.startsWith("charex/main/users/")) {
+    // Accept an already-correct FOLANGE path. If an old users/{uid}/orders/{id}
+    // path is found on a legacy order, rebuild it using the new FOLANGE structure.
+    if (storedPath && storedPath === getFolangeOrderPath(userId, orderId)) {
       return storedPath;
     }
 
-    return getCharexOrderPath(userId, orderId);
+    return getFolangeOrderPath(userId, orderId);
   };
 
   const patchOrderEverywhere = useCallback((orderId, patchFn) => {
@@ -1166,6 +1165,7 @@ const OrdersTable = ({ onClose }) => {
           vNUBAN,
           vaNuban: vNUBAN,
           orderPath: effectiveOrderPath,
+          firestoreNamespace: "folange/main",
           startDate,
           endDate,
           markPaid,
@@ -2003,7 +2003,7 @@ const OrdersTable = ({ onClose }) => {
 
       if (typeof refreshAdminOrders === "function") {
         try {
-          refreshAdminOrders();
+          refreshAdminOrders(true);
         } catch (e) {
           console.warn("refreshAdminOrders after manual repair failed:", e?.message || e);
         }
@@ -2026,6 +2026,7 @@ const OrdersTable = ({ onClose }) => {
 
     const orderId = String(order?.id || "").trim();
     const orderPath = getEffectiveOrderPath(order);
+    if (!orderPath) return toast.error("Invalid Folange order path");
 
     closeEverything();
 
@@ -2061,6 +2062,7 @@ const OrdersTable = ({ onClose }) => {
 
     const orderId = String(order?.id || "").trim();
     const orderPath = getEffectiveOrderPath(order);
+    if (!orderPath) return toast.error("Invalid Folange order path");
 
     closeEverything();
 
@@ -2105,9 +2107,9 @@ const OrdersTable = ({ onClose }) => {
           <button
             type="button"
             onClick={handlePrintAllOrders}
-            className="bg-blue-600 text-white px-3 py-2 rounded text-sm"
+            className="bg-[#8A6517] text-white px-3 py-2 rounded text-sm"
           >
-            🖨️ Print Orders
+            ðŸ–¨ï¸ Print Orders
           </button>
         </div>
       </div>
@@ -2160,7 +2162,7 @@ const OrdersTable = ({ onClose }) => {
       <div ref={printAllRef}>
         <div className="overflow-x-auto border rounded-xl">
           <table className="min-w-[2150px] w-full">
-            <thead className="bg-purple-700 text-white">
+            <thead className="bg-[#8A6517] text-white">
               <tr>
                 <th className="p-3">SN</th>
                 <th className="p-3">Order ID</th>
@@ -2207,8 +2209,8 @@ const OrdersTable = ({ onClose }) => {
                     key={order.id}
                     className={`border-b ${
                       pendingNoCommitment
-                        ? "bg-gray-100 text-gray-500 opacity-70"
-                        : "hover:bg-gray-50"
+                        ? "bg-[#F3E9D7] text-[#7D7262] opacity-70"
+                        : "hover:bg-[#FFFCF7]"
                     }`}
                     title={
                       pendingNoCommitment
@@ -2289,7 +2291,7 @@ const OrdersTable = ({ onClose }) => {
                             ? "bg-green-100 text-green-700"
                             : shipInfo.isPartial
                             ? "bg-orange-100 text-orange-700"
-                            : "bg-gray-100 text-gray-700"
+                            : "bg-[#F3E9D7] text-[#3F3528]"
                         }`}
                       >
                         {shipInfo.isPaid ? "Paid" : shipInfo.isPartial ? "Partial" : "Not Paid"}
@@ -2307,7 +2309,7 @@ const OrdersTable = ({ onClose }) => {
                             ? "bg-green-100 text-green-700"
                             : balInfo.isPartial
                             ? "bg-orange-100 text-orange-700"
-                            : "bg-gray-100 text-gray-700"
+                            : "bg-[#F3E9D7] text-[#3F3528]"
                         }`}
                       >
                         {balInfo.isPaid ? "Paid" : balInfo.isPartial ? "Partial" : "—"}
@@ -2319,7 +2321,7 @@ const OrdersTable = ({ onClose }) => {
                     </td>
 
                     <td className="p-3">
-                      <span className="px-2 py-1 rounded text-xs bg-gray-100 text-gray-800">
+                      <span className="px-2 py-1 rounded text-xs bg-[#F3E9D7] text-[#3F3528]">
                         {trackingStage}
                       </span>
                     </td>
@@ -2327,7 +2329,7 @@ const OrdersTable = ({ onClose }) => {
                     <td className="p-3">
                       <div className="leading-tight">
                         <div>{date}</div>
-                        {time ? <div className="text-xs italic text-gray-600">{time}</div> : null}
+                        {time ? <div className="text-xs italic text-[#7D7262]">{time}</div> : null}
                       </div>
                     </td>
 
@@ -2344,7 +2346,7 @@ const OrdersTable = ({ onClose }) => {
                               setShipFeeDraft(String(getShipmentFee(order) || ""));
                               fillManualRepairDraft(order, "order");
                             }}
-                            className="bg-purple-700 hover:bg-purple-800 text-white px-3 py-1 rounded text-xs"
+                            className="bg-[#8A6517] hover:bg-[#6F5012] text-white px-3 py-1 rounded text-xs"
                           >
                             Tracking / Stage
                           </button>
@@ -2357,7 +2359,7 @@ const OrdersTable = ({ onClose }) => {
                               setShipFeeDraft("");
                               fillManualRepairDraft(order, "order");
                             }}
-                            className="bg-black text-white px-3 py-1 rounded text-xs font-semibold"
+                            className="bg-[#8A6517] text-white px-3 py-1 rounded text-xs font-semibold"
                           >
                             View Receipt
                           </button>
@@ -2381,7 +2383,7 @@ const OrdersTable = ({ onClose }) => {
 
               {filteredOrders.length === 0 && (
                 <tr>
-                  <td className="p-6 text-center text-gray-500" colSpan={17}>
+                  <td className="p-6 text-center text-[#7D7262]" colSpan={17}>
                     No orders found for the selected search/date filter.
                   </td>
                 </tr>
@@ -2407,12 +2409,12 @@ const OrdersTable = ({ onClose }) => {
           <div className="min-h-screen w-full flex items-center justify-center p-4 overflow-y-auto">
             <div className="bg-white w-full max-w-md rounded-lg relative shadow-lg max-h-[85vh] flex flex-col">
               <div className="sticky top-0 bg-white z-10 border-b px-6 py-4 rounded-t-lg flex items-center justify-between">
-                <div className="font-bold text-gray-800">
+                <div className="font-bold text-[#3F3528]">
                   {isAdmin ? "Tracking / Stage" : "Receipt"}
                 </div>
                 <button
                   type="button"
-                  className="text-purple-700 hover:text-purple-900"
+                  className="text-[#8A6517] hover:text-[#6F5012]"
                   onClick={() => {
                     setSelectedOrder(null);
                     setStageDraft("");
@@ -2426,13 +2428,8 @@ const OrdersTable = ({ onClose }) => {
 
               <div className="px-6 py-4 overflow-y-auto">
                 <div ref={printRef} style={{ textAlign: "center" }}>
-                  <h3>CHAREX</h3>
-                  <p style={{ fontSize: "11px", fontStyle: "italic" }}>
-                    Shop Smart. Save More. Smile More.
-                  </p>
-                  <p>+234 706 405 8684</p>
-                  <p> PreorderwithCharex@gmail.com</p>
-                  <p>No. 44B Lumac Street, Satellite Town, Lagos</p>
+                  <h3>FOLANGE BEAUTY LOUNGE</h3>
+                  <p>www.folangebeautyspa.com</p>
 
                   <hr />
 
@@ -2560,7 +2557,7 @@ const OrdersTable = ({ onClose }) => {
                     <div key={i} style={{ marginBottom: "6px" }}>
                       <div style={{ display: "flex", justifyContent: "space-between" }}>
                         <span>
-                          {getItemDisplayName(item)} × {item.quantity}
+                          {getItemDisplayName(item)} Ã— {item.quantity}
                         </span>
                         <span>
                           ₦
@@ -2633,24 +2630,24 @@ const OrdersTable = ({ onClose }) => {
 
                   <hr />
 
-                  <p>Thank you for shopping with CHAREX.</p>
+                  <p>Thank you for shopping with FOLANGE.</p>
                 </div>
 
                 <div className="mt-4 flex flex-col gap-3">
                   <button
                     type="button"
                     onClick={handleThermalPrint}
-                    className="bg-black text-white w-full py-2 rounded"
+                    className="bg-[#8A6517] text-white w-full py-2 rounded"
                   >
-                    🖨️ Print Receipt
+                    ðŸ–¨ï¸ Print Receipt
                   </button>
 
                   <button
                     type="button"
                     onClick={() => goPayBalance(selectedOrder)}
                     disabled={!payBalanceInfo.canPay}
-                    className={`bg-black text-white w-full py-2 rounded font-semibold transition
-                      ${payBalanceInfo.canPay ? "hover:bg-gray-900" : "opacity-50 cursor-not-allowed"}
+                    className={`bg-[#8A6517] text-white w-full py-2 rounded font-semibold transition
+                      ${payBalanceInfo.canPay ? "hover:bg-[#6F5012]" : "opacity-50 cursor-not-allowed"}
                     `}
                     title={
                       payBalanceInfo.canPay
@@ -2668,17 +2665,17 @@ const OrdersTable = ({ onClose }) => {
 
                 {canRepairPaymentFields ? (
                   <div className="mt-4 border-t pt-4">
-                    <h4 className="font-bold text-gray-800 mb-2">
+                    <h4 className="font-bold text-[#3F3528] mb-2">
                       Manual Payment Field Repair
                     </h4>
 
-                    <div className="text-xs text-gray-600 mb-3">
+                    <div className="text-xs text-[#7D7262] mb-3">
                       Use this only for old orders that previously had paid/partial inflow but flipped back to pending and lost the inflow map.
                     </div>
 
                     <div className="grid grid-cols-1 gap-3">
                       <div>
-                        <label className="text-xs font-semibold text-gray-700">Payment Section</label>
+                        <label className="text-xs font-semibold text-[#3F3528]">Payment Section</label>
                         <select
                           value={manualRepairMode}
                           onChange={(e) => {
@@ -2695,7 +2692,7 @@ const OrdersTable = ({ onClose }) => {
                       </div>
 
                       <div>
-                        <label className="text-xs font-semibold text-gray-700">Restore Status</label>
+                        <label className="text-xs font-semibold text-[#3F3528]">Restore Status</label>
                         <select
                           value={manualRepairStatus}
                           onChange={(e) => setManualRepairStatus(e.target.value)}
@@ -2708,7 +2705,7 @@ const OrdersTable = ({ onClose }) => {
 
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="text-xs font-semibold text-gray-700">Expected Amount</label>
+                          <label className="text-xs font-semibold text-[#3F3528]">Expected Amount</label>
                           <input
                             value={manualRepairExpected}
                             onChange={(e) => setManualRepairExpected(e.target.value)}
@@ -2719,7 +2716,7 @@ const OrdersTable = ({ onClose }) => {
                         </div>
 
                         <div>
-                          <label className="text-xs font-semibold text-gray-700">Amount Paid</label>
+                          <label className="text-xs font-semibold text-[#3F3528]">Amount Paid</label>
                           <input
                             value={manualRepairAmount}
                             onChange={(e) => setManualRepairAmount(e.target.value)}
@@ -2731,7 +2728,7 @@ const OrdersTable = ({ onClose }) => {
                       </div>
 
                       <div>
-                        <label className="text-xs font-semibold text-gray-700">Payment Reference</label>
+                        <label className="text-xs font-semibold text-[#3F3528]">Payment Reference</label>
                         <input
                           value={manualRepairPaymentReference}
                           onChange={(e) => setManualRepairPaymentReference(e.target.value)}
@@ -2741,7 +2738,7 @@ const OrdersTable = ({ onClose }) => {
                       </div>
 
                       <div>
-                        <label className="text-xs font-semibold text-gray-700">Customer Reference</label>
+                        <label className="text-xs font-semibold text-[#3F3528]">Customer Reference</label>
                         <input
                           value={manualRepairCustomerReference}
                           onChange={(e) => setManualRepairCustomerReference(e.target.value)}
@@ -2785,14 +2782,14 @@ const OrdersTable = ({ onClose }) => {
 
                   return (
                     <div className="mt-4 border-t pt-4">
-                      <h4 className="font-bold text-gray-800 mb-2">Shipment Fee</h4>
+                      <h4 className="font-bold text-[#3F3528] mb-2">Shipment Fee</h4>
 
                       <div className="text-sm">
                         <div className="flex items-center justify-between mb-2">
                           <span>
                             Fee: <b>₦{fee.toLocaleString()}</b>
                           </span>
-                          <span className="px-2 py-1 rounded text-xs bg-gray-100 text-gray-700">
+                          <span className="px-2 py-1 rounded text-xs bg-[#F3E9D7] text-[#3F3528]">
                             {isShipPaid
                               ? "paid"
                               : canPay
@@ -2804,8 +2801,8 @@ const OrdersTable = ({ onClose }) => {
                         </div>
 
                         {isAdmin ? (
-                          <div className="mb-3 p-3 rounded border bg-gray-50">
-                            <div className="font-semibold text-gray-800 mb-2">
+                          <div className="mb-3 p-3 rounded border bg-[#FFFCF7]">
+                            <div className="font-semibold text-[#3F3528] mb-2">
                               Correct Delivery Fee (Admin)
                             </div>
 
@@ -2822,14 +2819,14 @@ const OrdersTable = ({ onClose }) => {
                                 onClick={saveShippingFeeUpdate}
                                 disabled={shipFeeSaving}
                                 className={`px-3 py-2 rounded text-white text-sm font-semibold ${
-                                  shipFeeSaving ? "bg-gray-400" : "bg-black hover:bg-gray-900"
+                                  shipFeeSaving ? "bg-gray-400" : "bg-[#8A6517] hover:bg-[#6F5012]"
                                 }`}
                               >
                                 {shipFeeSaving ? "Saving..." : "Save"}
                               </button>
                             </div>
 
-                            <div className="text-xs text-gray-600 mt-2">
+                            <div className="text-xs text-[#7D7262] mt-2">
                               Updates delivery fee + recalculates totals (base/VAT/payable) and refreshes table instantly.
                             </div>
                           </div>
@@ -2843,7 +2840,7 @@ const OrdersTable = ({ onClose }) => {
                             className={`w-full py-2 rounded text-white font-semibold ${
                               !!trackById[`ship_${selectedOrder.id}`]
                                 ? "bg-gray-400"
-                                : "bg-purple-700 hover:bg-purple-800"
+                                : "bg-[#8A6517] hover:bg-[#6F5012]"
                             }`}
                           >
                             {!!trackById[`ship_${selectedOrder.id}`]
@@ -2853,7 +2850,7 @@ const OrdersTable = ({ onClose }) => {
                               : "Enable Shipment Fee Payment"}
                           </button>
                         ) : (
-                          <div className="text-xs text-gray-600">
+                          <div className="text-xs text-[#7D7262]">
                             {enabled || stageMakesReady
                               ? "You can pay the shipment fee when it becomes payable."
                               : "Shipment fee payment is not enabled yet."}
@@ -2886,7 +2883,7 @@ const OrdersTable = ({ onClose }) => {
 
                 {isAdmin ? (
                   <div className="mt-4 border-t pt-4">
-                    <h4 className="font-bold text-gray-800 mb-2">Tracking / Stage</h4>
+                    <h4 className="font-bold text-[#3F3528] mb-2">Tracking / Stage</h4>
 
                     <div className="flex gap-2 items-center">
                       <select
@@ -2907,7 +2904,7 @@ const OrdersTable = ({ onClose }) => {
                         onClick={() => updateTrackingStage(selectedOrder, stageDraft)}
                         disabled={!!trackById[selectedOrder.id] || !stageDraft}
                         className={`px-3 py-2 rounded text-white text-sm font-semibold ${
-                          !!trackById[selectedOrder.id] ? "bg-gray-400" : "bg-blue-700 hover:bg-blue-800"
+                          !!trackById[selectedOrder.id] ? "bg-gray-400" : "bg-[#6F5012] hover:bg-[#3F3528]"
                         }`}
                       >
                         {!!trackById[selectedOrder.id] ? "Saving..." : "Update"}

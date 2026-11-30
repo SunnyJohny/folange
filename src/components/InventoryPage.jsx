@@ -29,29 +29,21 @@ const InventoryPage = () => {
   const isAdmin = currentUser?.role === "admin";
 
   // ------------------------------------------------------------
-  // ✅ CHAREX PRODUCT PATH RESOLVER
+  // ✅ FOLANGE PRODUCT PATH RESOLVER
   // Canonical product path:
-  // charex/main/cookingitems/{productId}
+  // folange/main/cookingitems/{productId}
   //
-  // Fallbacks are retained so existing products saved under an older
-  // path can still be restocked, edited, deleted, and synced.
+  // Only the Folange catalogue is eligible for inventory writes.
+  // Never fall back to shared root collections.
   // ------------------------------------------------------------
   const getProductRefCandidates = (productId) => {
     const id = String(productId || "").trim();
-    if (!id) return [];
+    if (!id || id.includes("/")) return [];
 
     return [
       {
-        label: "charex/main/cookingitems",
-        ref: doc(db, "charex", "main", "cookingitems", id),
-      },
-      {
-        label: "charex",
-        ref: doc(db, "charex", id),
-      },
-      {
-        label: "cookingitems",
-        ref: doc(db, "cookingitems", id),
+        label: "folange/main/cookingitems",
+        ref: doc(db, "folange", "main", "cookingitems", id),
       },
     ];
   };
@@ -87,7 +79,7 @@ const InventoryPage = () => {
   // to count soldHistory/orders from this date upward.
   const [salesStartDate, setSalesStartDate] = useState(() => {
     try {
-      return localStorage.getItem("inventorySalesStartDate") || "2026-05-27";
+      return localStorage.getItem("folange_inventorySalesStartDate") || "2026-05-27";
     } catch (err) {
       return "2026-05-27";
     }
@@ -125,9 +117,9 @@ const InventoryPage = () => {
   useEffect(() => {
     try {
       if (salesStartDate) {
-        localStorage.setItem("inventorySalesStartDate", salesStartDate);
+        localStorage.setItem("folange_inventorySalesStartDate", salesStartDate);
       } else {
-        localStorage.removeItem("inventorySalesStartDate");
+        localStorage.removeItem("folange_inventorySalesStartDate");
       }
     } catch (err) {}
   }, [salesStartDate]);
@@ -1050,7 +1042,7 @@ const InventoryPage = () => {
       const snap = resolvedProduct.snap;
 
       if (!ref || !snap?.exists()) {
-        console.error("Product not found in any supported CHAREX path:", {
+        console.error("Product not found in any supported FOLANGE path:", {
           productId,
           checkedPaths: getProductRefCandidates(productId).map(
             (candidate) => candidate.ref.path
@@ -1180,7 +1172,7 @@ const InventoryPage = () => {
       const snap = resolvedProduct.snap;
 
       if (!ref || !snap?.exists()) {
-        console.error("Product not found in any supported CHAREX path:", {
+        console.error("Product not found in any supported FOLANGE path:", {
           productId,
           checkedPaths: getProductRefCandidates(productId).map(
             (candidate) => candidate.ref.path
@@ -1409,8 +1401,8 @@ const InventoryPage = () => {
     return out;
   };
 
-  // ✅ CORRECT: Sync PAID user-orders -> CHAREX products inventory (no double-deduct)
-  // Works with your real structure: charex/main/users/{userId}/orders/{orderId}
+  // ✅ CORRECT: Sync PAID user-orders -> FOLANGE products inventory (no double-deduct)
+  // Works with your real structure: folange/main/users/{userId}/orders/{orderId}
   const applyInventoryAdjustments = async () => {
     if (!isAdmin) {
       toast.error("You don't have permission to sync inventory");
@@ -1462,11 +1454,11 @@ const InventoryPage = () => {
 
         try {
           await runTransaction(db, async (tx) => {
-            const orderRef = doc(db, "charex", "main", "users", userId, "orders", orderDocId);
+            const orderRef = doc(db, "folange", "main", "users", userId, "orders", orderDocId);
             const orderSnap = await tx.get(orderRef);
 
             if (!orderSnap.exists()) {
-              throw new Error(`Order ${orderDocId} not found under charex/main/users/${userId}/orders`);
+              throw new Error(`Order ${orderDocId} not found under folange/main/users/${userId}/orders`);
             }
 
             const freshOrder = orderSnap.data();
@@ -1953,7 +1945,7 @@ const InventoryPage = () => {
 
           <h2 className="text-2xl font-bold text-center flex-grow">Inventory</h2>
           <button
-            className="text-blue-500 cursor-pointer"
+            className="text-[#8A6517] cursor-pointer"
             onClick={() => window.history.back()}
           >
             Back
@@ -1980,19 +1972,19 @@ const InventoryPage = () => {
         <div className="mb-4 flex flex-col md:flex-row md:items-center md:space-x-2 space-y-2 md:space-y-0">
           <input
             type="text"
-            className="border border-gray-300 rounded-md p-2 w-full md:w-auto"
+            className="border border-[#E7D8B8] rounded-md p-2 w-full md:w-auto"
             placeholder="Search Product by Name"
             value={searchKeyword}
             onChange={(e) => setSearchKeyword(e.target.value)}
           />
 
           <div className="flex flex-col md:flex-row md:items-center gap-2 no-print">
-            <label className="text-sm font-semibold text-gray-700">
+            <label className="text-sm font-semibold text-[#3F3528]">
               Count sales from:
             </label>
             <input
               type="date"
-              className="border border-gray-300 rounded-md p-2 w-full md:w-auto"
+              className="border border-[#E7D8B8] rounded-md p-2 w-full md:w-auto"
               value={salesStartDate}
               onChange={(e) => setSalesStartDate(e.target.value)}
               title="Inventory will only count sold items from this date upward"
@@ -2012,7 +2004,7 @@ const InventoryPage = () => {
           <div className="mb-4 flex justify-end no-print">
             <button
               onClick={handlePrintInventory}
-              className="bg-blue-600 text-white px-4 py-2 rounded"
+              className="bg-[#8A6517] text-white px-4 py-2 rounded"
             >
               Print Inventory
             </button>
@@ -2031,8 +2023,8 @@ const InventoryPage = () => {
             <p>Sales Counted From: {salesStartDateLabel}</p>
           </div>
 
-          <table className="w-full table-auto border-collapse border border-black">
-            <thead className="bg-gradient-to-r from-[#4c1d95] via-[#7b2cbf] to-[#45a864] text-white sticky top-0">
+          <table className="w-full table-auto border-collapse border border-[#E7D8B8]">
+            <thead className="bg-gradient-to-r from-[#8A6517] via-[#8A6517] to-[#6F5012] text-white sticky top-0">
               <tr>
                 <th className="border p-1">S/n</th>
                 <th className="border p-1">Name</th>
@@ -2069,7 +2061,7 @@ const InventoryPage = () => {
                   return (
                     <tr
                       key={`${row.productId}-${row.variantType}-${row.variantName}-${serial}`}
-                      className="cursor-pointer hover:bg-gray-100"
+                      className="cursor-pointer hover:bg-[#F3E9D7]"
                       onClick={() => handleRowClick(row.originalItem, row)}
                     >
                       <td className="border p-1">{serial}</td>
@@ -2114,7 +2106,7 @@ const InventoryPage = () => {
                               e.stopPropagation();
                               handleEditClick(e, row.originalItem);
                             }}
-                            className="px-2 py-1 bg-blue-500 text-white rounded text-sm"
+                            className="px-2 py-1 bg-[#8A6517] text-white rounded text-sm"
                             title="Edit product"
                           >
                             Edit
@@ -2140,7 +2132,7 @@ const InventoryPage = () => {
               <div>
                 <h2 className="text-xl font-bold">{modalItem.name} - History</h2>
                 {modalVariant ? (
-                  <p className="text-sm text-gray-600 mt-1">
+                  <p className="text-sm text-[#7D7262] mt-1">
                     Viewing variant: <b>{modalVariant.variantType}</b> — {modalVariant.variantName} 
                     <span className="font-mono">({modalVariant.variantId})</span>
                   </p>
@@ -2159,7 +2151,7 @@ const InventoryPage = () => {
             {/* Restock History */}
             <div className="mb-4">
               <h3 className="font-semibold text-lg mb-2">Restock History</h3>
-              <table className="w-full border-collapse border border-gray-300">
+              <table className="w-full border-collapse border border-[#E7D8B8]">
                 <thead className="bg-gray-200">
                   <tr>
                     <th className="border p-1">ID</th>
@@ -2192,7 +2184,7 @@ const InventoryPage = () => {
                           aria-label="Edit restock"
                           title="Edit"
                         >
-                          <FaEdit className="text-blue-500" />
+                          <FaEdit className="text-[#8A6517]" />
                         </button>
 
                         <button
@@ -2216,7 +2208,7 @@ const InventoryPage = () => {
 
             {/* Add Restock Modal (inline small form) */}
             {addRestockOpen && (
-              <div className="mb-4 p-3 border rounded bg-gray-50">
+              <div className="mb-4 p-3 border rounded bg-[#FFFCF7]">
                 <h4 className="font-semibold mb-2">
                   New Restock for {modalItem.name}
                 </h4>
@@ -2312,7 +2304,7 @@ const InventoryPage = () => {
             {/* Sold History */}
             <div className="mb-4">
               <h3 className="font-semibold text-lg mb-2">Sold History</h3>
-              <table className="w-full border-collapse border border-gray-300">
+              <table className="w-full border-collapse border border-[#E7D8B8]">
                 <thead className="bg-gray-200">
                   <tr>
                     <th className="border p-1">ID</th>
@@ -2348,7 +2340,7 @@ const InventoryPage = () => {
                           aria-label="Edit sold"
                           title="Edit"
                         >
-                          <FaEdit className="text-blue-500" />
+                          <FaEdit className="text-[#8A6517]" />
                         </button>
 
                         <button
@@ -2369,7 +2361,7 @@ const InventoryPage = () => {
                   {/* If soldHistory empty, still show a hint of orders-based sold */}
                   {(!modalItem.soldHistory || modalItem.soldHistory.length === 0) && (
                     <tr>
-                      <td className="border p-2 text-sm text-gray-600" colSpan={8}>
+                      <td className="border p-2 text-sm text-[#7D7262]" colSpan={8}>
                         No soldHistory records yet. (Paid orders sold count for this product from {salesStartDateLabel}:{" "}
                         <b>{getSoldFromOrdersForItem(modalItem)}</b>)
                       </td>
@@ -2400,7 +2392,7 @@ const InventoryPage = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
           <div className="bg-white rounded-lg shadow-lg w-full max-w-md p-6">
             <h2 className="text-lg font-bold mb-4">Edit Sold Record</h2>
-            <div className="mb-3 text-sm text-gray-700">
+            <div className="mb-3 text-sm text-[#3F3528]">
               <b>Variant:</b> {editingSold.variantType || "N/A"} — {editingSold.variantName || "-"}
             </div>
 
@@ -2428,7 +2420,7 @@ const InventoryPage = () => {
               </button>
 
               <button
-                className="px-4 py-2 bg-blue-600 text-white rounded"
+                className="px-4 py-2 bg-[#8A6517] text-white rounded"
                 onClick={async () => {
                   try {
                     const resolvedProduct =
@@ -2577,7 +2569,7 @@ const InventoryPage = () => {
               </button>
 
               <button
-                className="px-4 py-2 bg-blue-600 text-white rounded"
+                className="px-4 py-2 bg-[#8A6517] text-white rounded"
                 onClick={async () => {
                   await saveEditedRestock();
                 }}

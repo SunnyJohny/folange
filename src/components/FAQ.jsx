@@ -53,19 +53,66 @@ const faqData = [
       "Please contact Folange customer support before returning an item or requesting a refund. The eligibility requirements and applicable process should be confirmed directly with our team based on your order.",
   },
   {
-    question: "What is the Folange Academy?",
-    answer:
-      "Folange Academy is the learning section of Folange Beauty Lounge. Visit the Academy page to explore available courses, course descriptions, duration, and enrollment information.",
+    question: "What spa and wellness services do you offer?",
+    answer: (
+      <span>
+        Explore our available massage, beauty, spa and wellness
+        treatments in the{" "}
+        <a
+          href="/#spa"
+          className="font-semibold text-[#8A6517] hover:underline"
+        >
+          Spa & Wellness section
+        </a>
+        . Each service includes its available details and pricing.
+      </span>
+    ),
   },
   {
-    question: "How do I enroll in an Academy course?",
-    answer:
-      "Visit the Academy section, select the course you are interested in, and follow the enrollment instructions displayed on the course page. If you need help with enrollment, contact our support team.",
+    question: "How do I book a spa appointment?",
+    answer: (
+      <span>
+        Visit our{" "}
+        <a
+          href="/#spa"
+          className="font-semibold text-[#8A6517] hover:underline"
+        >
+          Spa & Wellness section
+        </a>
+        , select your preferred service, and follow the booking
+        and checkout instructions.
+      </span>
+    ),
   },
   {
-    question: "What can I find in the Gallery?",
+    question: "Can I pay for my spa appointment online?",
     answer:
-      "The Gallery showcases selected beauty-related images, work, and updates from Folange Beauty Lounge. Visit the Gallery page to explore the displayed content.",
+      "Yes. Select your preferred spa service and proceed to checkout. The available payment options and instructions will be displayed.",
+  },
+  {
+    question: "How do I know if my spa payment is successful?",
+    answer:
+      "After completing your payment, check the payment status and receipt provided on the website. Contact our support team if you need assistance confirming your appointment.",
+  },
+  {
+    question: "Can I book more than one spa service?",
+    answer:
+      "Explore the available spa services and add your preferred services where supported by the booking system before proceeding to checkout.",
+  },
+  {
+    question: "Do I need to book before visiting the spa?",
+    answer:
+      "We recommend booking in advance. Contact our support team to confirm appointment availability before visiting.",
+  },
+  {
+    question: "Can I reschedule or cancel my spa appointment?",
+    answer:
+      "Please contact our customer support team with your booking details to discuss cancellation or rescheduling options.",
+  },
+  {
+    question: "Where is Folange Beauty Lounge located?",
+    answer:
+      "We are located at Festrut Estate, Katampe Road, Kado, Abuja, FCT, Nigeria.",
   },
   {
     question: "How can I contact Folange customer support?",
@@ -81,7 +128,7 @@ const faqData = [
           +234 806 604 4777
         </a>
         . Our team will be happy to assist you with product inquiries,
-        orders, Academy enrollment, and other questions.
+        orders, spa bookings, and other questions.
       </span>
     ),
   },
@@ -116,7 +163,7 @@ const FAQ = () => {
 
           <p className="text-sm md:text-base text-[#7D7262] mt-4 max-w-2xl mx-auto leading-relaxed">
             Find helpful answers to common questions about shopping,
-            beauty products, our Academy, and services at{" "}
+            beauty products, spa bookings, and wellness services at{" "}
             <span className="font-semibold text-[#8A6517]">
               Folange Beauty Lounge
             </span>
@@ -203,3 +250,4 @@ const FAQ = () => {
 };
 
 export default FAQ;
+

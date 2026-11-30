@@ -1,4 +1,4 @@
-﻿
+
 import React, { useEffect, useMemo, useState, useRef } from "react";
 
 import {
@@ -31,7 +31,6 @@ import {
   FaPlus,
   FaEdit,
   FaTrash,
-  FaClock,
   FaCalendarAlt,
   FaTimes,
   FaSearch,
@@ -48,20 +47,27 @@ const CLOUDINARY_CLOUD_NAME =
 const CLOUDINARY_UPLOAD_PRESET =
   process.env.REACT_APP_CLOUDINARY_UPLOAD_PRESET;
 
-const SPA_CATEGORIES = [
-  "Massage Therapy",
-  "Facial Treatments",
-  "Body Treatments",
-  "Manicure & Pedicure",
-  "Wellness & Relaxation",
-  "Spa Packages",
-  "Other Treatments",
+// A single compact category menu; legacy category labels remain readable.
+const CATEGORIES = [
+  "Massage & Wellness", "Facial & Body Care", "Nails",
+  "Hair", "Makeup & Bridal", "Lashes & Brows", "Packages & Other",
 ];
-
-const SERVICE_CATEGORIES = [
-  "Makeup & Makeovers", "Hair Styling", "Nail Care",
-  "Lash & Brow Services", "Bridal Beauty", "Other Services",
-];
+const CATEGORY_ALIASES = {
+  "Massage Therapy": "Massage & Wellness",
+  "Wellness & Relaxation": "Massage & Wellness",
+  "Facial Treatments": "Facial & Body Care",
+  "Body Treatments": "Facial & Body Care",
+  "Manicure & Pedicure": "Nails", "Nail Care": "Nails",
+  "Hair Styling": "Hair", "Makeup & Makeovers": "Makeup & Bridal",
+  "Bridal Beauty": "Makeup & Bridal", "Lash & Brow Services": "Lashes & Brows",
+  "Spa Packages": "Packages & Other", "Other Treatments": "Packages & Other",
+  "Other Services": "Packages & Other",
+};
+const displayCategory = (value) => CATEGORIES.includes(value) ? value : CATEGORY_ALIASES[value] || "Packages & Other";
+const sourceTypeForCategory = (value) => ["Hair", "Makeup & Bridal", "Lashes & Brows", "Nails"].includes(value) ? "service" : "spa";
+const sourceCollection = (type) => type === "service" ? "beautyServices" : "spaTreatments";
+const sourcePrefix = (type) => type === "service" ? CATALOGUE_KEYS.SERVICES : CATALOGUE_KEYS.SPA;
+const catalogueIdentity = (item) => `${item.catalogueType}:${item.id}`;
 
 // Enable only after booking checkout and verified payment routing are deployed.
 const BOOKING_CHECKOUT_READY = true;
@@ -108,29 +114,31 @@ const primaryButton =
   "bg-[#8A6517] hover:bg-[#6F5012] text-white rounded-xl " +
   "px-5 py-3 font-semibold transition disabled:opacity-50";
 
-export default function Spa({ onBookingRequest, bookingType = "spa" }) {
+export default function Spa({ onBookingRequest } = {}) {
   const { currentUser, isAdmin: contextIsAdmin, setShowSignInModal } = useMyContext();
   const isAdmin = Boolean(contextIsAdmin && currentUser?.uid);
   const navigate = useNavigate();
-  const isService = bookingType === "service";
-  const CATEGORIES = isService ? SERVICE_CATEGORIES : SPA_CATEGORIES;
-  const collectionName = isService ? "beautyServices" : "spaTreatments";
-  const mediaFolder = isService ? FOLANGE_SERVICES_MEDIA_ROOT : FOLANGE_SPA_MEDIA_ROOT;
-  const cataloguePrefix = isService ? CATALOGUE_KEYS.SERVICES : CATALOGUE_KEYS.SPA;
-  const cacheKey = getCatalogueCacheKey(cataloguePrefix, isAdmin, currentUser?.uid);
+  const uid = currentUser?.uid;
+  const spaKey = getCatalogueCacheKey(CATALOGUE_KEYS.SPA, isAdmin, uid);
+  const serviceKey = getCatalogueCacheKey(CATALOGUE_KEYS.SERVICES, isAdmin, uid);
+  const cacheKey = `${spaKey}|${serviceKey}|${uid || "visitor"}`;
+  const invalidateBoth = () => {
+    invalidateCatalogue(CATALOGUE_KEYS.SPA);
+    invalidateCatalogue(CATALOGUE_KEYS.SERVICES);
+  };
   const [loadedKey, setLoadedKey] = useState("");
   const [reload, setReload] = useState(0);
   const activeKey = useRef(cacheKey);
   activeKey.current = cacheKey;
   const bookingEnabled = BOOKING_CHECKOUT_READY;
-  const label = isService ? "Service" : "Treatment";
-  const heading = isService ? "Beauty Services" : "Spa & Wellness";
+  const label = "Treatment/Service";
+  const heading = "Spa & Beauty Services";
 
   const [treatments, setTreatments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
 
-  const [category, setCategory] = useState("All Treatments");
+  const [category, setCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [visibleCount, setVisibleCount] = useState(6);
 
@@ -153,60 +161,56 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
   // FIRESTORE COLLECTION
   // ============================================================
 
-  const spaCollection = useMemo(
-    () =>
-      collection(
-        db,
-        ...folangeCollectionPath(collectionName)
-      ),
-    [collectionName]
-  );
-
-  // ============================================================
-  // LOAD SPA TREATMENTS
-  // ============================================================
-
+  // Preserve separate cache entries and original Firestore document paths.
   useEffect(() => {
     let disposed = false;
     setLoading(true);
     setLoadError("");
     setTreatments([]);
-    const treatmentQuery = isAdmin ? spaCollection : query(spaCollection, where("available", "==", true));
-    loadCatalogue(cacheKey, async () => {
-      const snapshot = await getDocsFromServer(treatmentQuery);
-      return snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id }))
-        .filter((entry) => !entry.archived)
-        .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-    }).then((records) => {
-      if (disposed) return;
-      setTreatments(records);
-      setLoadedKey(cacheKey);
-      setLoading(false);
-    }).catch((error) => {
-      if (disposed) return;
-      console.error("Catalogue error:", error);
-      setLoadError("Unable to load the catalogue. Please try again.");
-      setLoading(false);
-    });
+    const loadSource = async (type, key) => {
+      const ref = collection(db, ...folangeCollectionPath(sourceCollection(type)));
+      const treatmentQuery = isAdmin ? ref : query(ref, where("available", "==", true));
+      const rows = await loadCatalogue(key, async () => {
+        const snapshot = await getDocsFromServer(treatmentQuery);
+        return snapshot.docs.map(entry => ({ ...entry.data(), id: entry.id }))
+          .filter(entry => !entry.archived)
+          .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      });
+      return rows.filter(item => !item.archived && (isAdmin || item.available === true))
+        .map(item => ({ ...item, catalogueType: type }));
+    };
+    Promise.all([loadSource("spa", spaKey), loadSource("service", serviceKey)])
+      .then(groups => {
+        if (disposed) return;
+        const millis = value => value?.toMillis?.() || (value?.seconds ? value.seconds * 1000 : new Date(value || 0).getTime() || 0);
+        setTreatments(groups.flat().sort((a, b) => millis(b.createdAt) - millis(a.createdAt)));
+        setLoadedKey(cacheKey);
+        setLoading(false);
+      }).catch(error => {
+        if (disposed) return;
+        console.error("Catalogue error:", error);
+        setLoadError("Unable to load the catalogue. Please try again.");
+        setLoading(false);
+      });
     return () => { disposed = true; };
-  }, [spaCollection, isAdmin, cacheKey, reload]);
+  }, [isAdmin, cacheKey, spaKey, serviceKey, reload]);
 
   useEffect(() => {
     setSelectedTreatment(null);
     setShowForm(false);
   }, [cacheKey]);
 
-  const applyLocalChange = (id, patch, remove = false) => {
-    invalidateCatalogue(cataloguePrefix);
+  const applyLocalChange = (type, id, patch, remove = false) => {
+    invalidateCatalogue(sourcePrefix(type));
     if (activeKey.current !== cacheKey) return;
-    setTreatments((previous) => {
-      if (remove) return previous.filter((item) => item.id !== id);
-      if (previous.some((item) => item.id === id)) {
-        return previous.map((item) => item.id === id ? { ...item, ...patch } : item);
-      }
-      return [{ ...patch, id }, ...previous];
+    const matches = item => item.id === id && item.catalogueType === type;
+    setTreatments(previous => {
+      if (remove) return previous.filter(item => !matches(item));
+      if (previous.some(matches)) return previous.map(item => matches(item) ? { ...item, ...patch } : item);
+      return [{ ...patch, id, catalogueType: type }, ...previous];
     });
   };
+  const itemRef = item => doc(db, ...folangeCollectionPath(sourceCollection(item.catalogueType)), item.id);
 
   // ============================================================
   // IMAGE PREVIEW
@@ -238,8 +242,8 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
       }
 
       const matchesCategory =
-        category === "All Treatments" ||
-        item.category === category;
+        category === "All" ||
+        displayCategory(item.category) === category;
 
       const matchesSearch =
         !searchValue ||
@@ -286,7 +290,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
   // CLOUDINARY IMAGE UPLOAD
   // ============================================================
 
-  const uploadImage = async (file) => {
+  const uploadImage = async (file, type) => {
     if (!(file instanceof File)) {
       throw new Error("Select a valid image.");
     }
@@ -316,7 +320,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
 
     data.append(
       "folder",
-      mediaFolder
+      type === "service" ? FOLANGE_SERVICES_MEDIA_ROOT : FOLANGE_SPA_MEDIA_ROOT
     );
 
     const response = await fetch(
@@ -363,7 +367,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
     setForm({
       name: item.name || "",
       description: item.description || "",
-      category: item.category || "",
+      category: displayCategory(item.category),
       priceOriginal: String(item.priceOriginal ?? ""),
       priceDiscounted: String(item.priceDiscounted ?? ""),
       duration: String(item.duration || 60),
@@ -432,7 +436,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
     }
 
     if (!CATEGORIES.includes(form.category)) {
-      toast.error("Select a valid treatment category.");
+      toast.error("Select a valid category.");
       return;
     }
 
@@ -440,7 +444,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
       !Number.isFinite(originalPrice) ||
       originalPrice <= 0
     ) {
-      toast.error("Enter a valid treatment price.");
+      toast.error("Enter a valid price.");
       return;
     }
 
@@ -485,14 +489,16 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
     setSaving(true);
 
     try {
+      const targetType = editingTreatment?.catalogueType || sourceTypeForCategory(form.category);
+      const targetCollection = collection(db, ...folangeCollectionPath(sourceCollection(targetType)));
       let imageUrl = form.image || "";
 
       if (imageFile) {
-        imageUrl = await uploadImage(imageFile);
+        imageUrl = await uploadImage(imageFile, targetType);
       }
 
       if (!imageUrl) {
-        throw new Error("Upload a treatment image.");
+        throw new Error("Upload an image.");
       }
 
       const payload = {
@@ -519,7 +525,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
         archived: false,
         image: imageUrl,
 
-        type: bookingType,
+        type: targetType,
         currency: "NGN",
         storeId: "folange",
 
@@ -529,20 +535,20 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
 
       if (editingTreatment) {
         await updateDoc(
-          doc(spaCollection, editingTreatment.id),
+          itemRef(editingTreatment),
           payload
         );
 
-        applyLocalChange(editingTreatment.id, { ...payload, updatedAt: new Date() });
+        applyLocalChange(targetType, editingTreatment.id, { ...payload, updatedAt: new Date() });
         toast.success(`${label} updated successfully.`);
       } else {
-        const createdRef = await addDoc(spaCollection, {
+        const createdRef = await addDoc(targetCollection, {
           ...payload,
           createdAt: serverTimestamp(),
           createdBy: currentUser.uid,
         });
 
-        applyLocalChange(createdRef.id, { ...payload, createdAt: new Date(), updatedAt: new Date(), createdBy: currentUser.uid });
+        applyLocalChange(targetType, createdRef.id, { ...payload, createdAt: new Date(), updatedAt: new Date(), createdBy: currentUser.uid });
         toast.success(`${label} added successfully.`);
       }
 
@@ -575,7 +581,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
     busyRef.current = true;
     try {
       await updateDoc(
-        doc(spaCollection, item.id),
+        itemRef(item),
         {
           available: !item.available,
           status: item.available ? "Unavailable" : "Available",
@@ -584,7 +590,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
         }
       );
 
-      applyLocalChange(item.id, { available: !item.available, status: item.available ? "Unavailable" : "Available" });
+      applyLocalChange(item.catalogueType, item.id, { available: !item.available, status: item.available ? "Unavailable" : "Available" });
       toast.success(
         item.available
           ? "Treatment is now unavailable."
@@ -614,7 +620,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
     busyRef.current = true;
     try {
       await updateDoc(
-        doc(spaCollection, item.id),
+        itemRef(item),
         {
           archived: true,
           available: false,
@@ -625,7 +631,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
         }
       );
 
-      applyLocalChange(item.id, {}, true);
+      applyLocalChange(item.catalogueType, item.id, {}, true);
       toast.success(`${label} removed.`);
 
     } catch (error) {
@@ -639,7 +645,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
 
   const openBooking = (item) => {
     if (!item.available || item.archived) {
-      toast.info("This treatment is currently unavailable.");
+      toast.info("This item is currently unavailable.");
       return;
     }
 
@@ -695,11 +701,11 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
     if (!selectedTreatment) return;
 
     const latestTreatment = treatments.find(
-      (item) => item.id === selectedTreatment.id
+      (item) => catalogueIdentity(item) === catalogueIdentity(selectedTreatment)
     );
 
     if (!latestTreatment?.available || latestTreatment.archived) {
-      toast.error("This treatment is no longer available.");
+      toast.error("This item is no longer available.");
       closeBooking();
       return;
     }
@@ -744,7 +750,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
 
     const draft = {
       treatmentId: latestTreatment.id,
-      bookingType,
+      bookingType: latestTreatment.catalogueType,
       appointmentDate,
       appointmentTime,
       timezone: "Africa/Lagos",
@@ -766,13 +772,13 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
 
   return (
     <section
-            className="bg-[#FFFCF7] py-16 sm:py-24"
+            className="bg-[#FFFCF7] py-12 sm:py-16"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
         {/* SECTION HEADING */}
 
-        <div className="text-center mb-12">
+        <div className="text-center mb-8">
 
           <div className="inline-flex items-center gap-2 text-[#8A6517] mb-4">
             <FaSpa />
@@ -788,7 +794,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
           <div className="h-1 w-16 bg-[#8A6517] mx-auto mb-6 rounded-full" />
 
           <p className="text-[#7D7262] max-w-2xl mx-auto leading-relaxed">
-            {isService ? "Discover professional beauty services tailored to your personal style." : "Relax, rejuvenate and restore your natural confidence. Discover our carefully curated spa treatments and personal wellness experiences."}
+            Discover our spa treatments and professional beauty services. Book your next appointment in one place.
           </p>
 
         </div>
@@ -828,30 +834,15 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
         </div>
 
         <div className="flex justify-end mb-3">
-          <button type="button" disabled={loading || saving} className="text-sm text-[#8A6517] underline disabled:opacity-50" onClick={() => { if (busyRef.current) return; invalidateCatalogue(cataloguePrefix); setReload((n) => n + 1); }}>Refresh catalogue</button>
+          <button type="button" disabled={loading || saving} className="text-sm text-[#8A6517] underline disabled:opacity-50" onClick={() => { if (busyRef.current) return; invalidateBoth(); setReload((n) => n + 1); }}>Refresh catalogue</button>
         </div>
 
         {/* CATEGORY FILTER */}
 
-        <div className="flex gap-2 overflow-x-auto pb-4 mb-8">
-
-          {["All Treatments", ...CATEGORIES].map(
-            (item) => (
-              <button
-                type="button"
-                key={item}
-                onClick={() => setCategory(item)}
-                className={`px-5 py-2.5 rounded-full text-sm font-medium whitespace-nowrap transition ${
-                  category === item
-                    ? "bg-[#8A6517] text-white"
-                    : "bg-white text-[#7D7262] border border-[#E6D5A9] hover:border-[#B08D45]"
-                }`}
-              >
-                {item}
-              </button>
-            )
-          )}
-
+        <div className="mb-6 max-w-xs">
+          <select aria-label="Filter by category" value={category} onChange={event => setCategory(event.target.value)} className={inputClass}>
+            {["All", ...CATEGORIES].map(item => <option key={item} value={item}>{item === "All" ? "All categories" : item}</option>)}
+          </select>
         </div>
 
         {/* LOADING */}
@@ -871,7 +862,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
         {!loading && loadError && (
           <div className="bg-red-50 text-red-700 rounded-xl p-5 text-center">
             {loadError}
-            <button type="button" className="ml-3 underline" onClick={() => { invalidateCatalogue(cataloguePrefix); setReload((n) => n + 1); }}>Retry</button>
+            <button type="button" className="ml-3 underline" onClick={() => { invalidateBoth(); setReload((n) => n + 1); }}>Retry</button>
           </div>
         )}
 
@@ -885,7 +876,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
               <FaSpa className="text-5xl text-[#D4B975] mx-auto mb-5" />
 
               <h3 className="text-xl font-serif text-[#3F3528]">
-                No {isService ? "services" : "treatments"} found
+                No treatments or services found
               </h3>
 
               <p className="text-[#7D7262] mt-2">
@@ -900,7 +891,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
                   onClick={openAddForm}
                   className={`${primaryButton} mt-6`}
                 >
-                  Add Your First {label}
+                  Add {label}
                 </button>
               )}
 
@@ -924,7 +915,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
 
                 return (
                   <motion.article
-                    key={item.id}
+                    key={catalogueIdentity(item)}
                     initial={{ opacity: 0, y: 18 }}
                     animate={{ opacity: 1, y: 0 }}
                     whileHover={{ y: -4 }}
@@ -933,7 +924,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
 
                     {/* IMAGE */}
 
-                    <div className="relative h-64 overflow-hidden bg-[#FFFCF7]">
+                    <div className="relative h-48 sm:h-52 overflow-hidden bg-[#FFFCF7]">
 
                       {item.image ? (
                         <img
@@ -1013,13 +1004,13 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
 
                     {/* CARD CONTENT */}
 
-                    <div className="p-6 flex flex-col flex-grow">
+                    <div className="p-4 flex flex-col flex-grow">
 
                       <p className="text-xs uppercase tracking-wider text-[#8A6517] font-semibold mb-2">
-                        {item.category}
+                        {displayCategory(item.category)}
                       </p>
 
-                      <h3 className="font-serif text-2xl text-[#3F3528] mb-3">
+                      <h3 className="font-serif text-xl text-[#3F3528] mb-2">
                         {item.name}
                       </h3>
 
@@ -1029,10 +1020,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
                           : item.description}
                       </p>
 
-                      <div className="flex items-center gap-2 text-sm text-[#7D7262] mb-4">
-                        <FaClock className="text-[#8A6517]" />
-                        {item.duration} minutes
-                      </div>
+                      
 
                       <div className="mt-auto">
 
@@ -1094,7 +1082,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
                 }
                 className="border border-[#8A6517] text-[#8A6517] rounded-xl px-8 py-3 hover:bg-[#8A6517] hover:text-white transition"
               >
-                Explore More {isService ? "Services" : "Treatments"}
+                Explore More
               </button>
 
             </div>
@@ -1213,7 +1201,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
                     name="description"
                     value={form.description}
                     onChange={handleInputChange}
-                    placeholder="Describe this treatment..."
+                    placeholder="Describe this treatment or service..."
                     className={inputClass}
                   />
                 </div>
@@ -1224,7 +1212,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
 
                   <div>
                     <label className="block text-sm font-semibold mb-2">
-                      Original Price (â‚¦)
+                      Original Price (₦)
                     </label>
 
                     <input
@@ -1241,7 +1229,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
 
                   <div>
                     <label className="block text-sm font-semibold mb-2">
-                      Discounted Price (â‚¦)
+                      Discounted Price (₦)
                     </label>
 
                     <input
@@ -1453,7 +1441,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
 
                 <div>
                   <p className="text-xs uppercase tracking-widest text-[#8A6517]">
-                    Folange {isService ? "Beauty Experience" : "Spa Experience"}
+                    Folange {selectedTreatment.catalogueType === "service" ? "Beauty Experience" : "Spa Experience"}
                   </p>
 
                   <h3 className="font-serif text-3xl text-[#3F3528] mt-2">
@@ -1467,10 +1455,7 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
 
                 <div className="flex justify-between items-center border-y py-4">
 
-                  <span className="flex items-center gap-2 text-[#7D7262]">
-                    <FaClock />
-                    {selectedTreatment.duration} minutes
-                  </span>
+                  
 
                   <span className="text-xl font-bold text-[#8A6517]">
                     {formatMoney(selectedPrice)}
@@ -1532,92 +1517,8 @@ export default function Spa({ onBookingRequest, bookingType = "spa" }) {
 
                 </div>
 
-                {/* PAYMENT OPTIONS */}
-
-                <div>
-
-                  <h4 className="text-lg font-semibold mb-3">
-                    Payment Preference
-                  </h4>
-
-                  <label className={`flex items-center gap-3 border rounded-xl p-4 cursor-pointer mb-3 ${
-                    paymentOption === "full"
-                      ? "border-[#8A6517] bg-[#FFFCF7]"
-                      : "border-[#E6D5A9]"
-                  }`}>
-
-                    <input
-                      type="radio"
-                      name="paymentOption"
-                      value="full"
-                      checked={paymentOption === "full"}
-                      onChange={() => setPaymentOption("full")}
-                      className="accent-[#8A6517]"
-                    />
-
-                    <div className="flex-grow">
-                      <p className="font-semibold">
-                        Full Payment
-                      </p>
-
-                      <p className="text-sm text-[#7D7262]">
-                        Pay the complete treatment cost
-                      </p>
-                    </div>
-
-                    <strong>
-                      {formatMoney(selectedPrice)}
-                    </strong>
-
-                  </label>
-
-                  {selectedTreatment.allowDeposit && (
-
-                    <label className={`flex items-center gap-3 border rounded-xl p-4 cursor-pointer ${
-                      paymentOption === "deposit"
-                        ? "border-[#8A6517] bg-[#FFFCF7]"
-                        : "border-[#E6D5A9]"
-                    }`}>
-
-                      <input
-                        type="radio"
-                        name="paymentOption"
-                        value="deposit"
-                        checked={paymentOption === "deposit"}
-                        onChange={() =>
-                          setPaymentOption("deposit")
-                        }
-                        className="accent-[#8A6517]"
-                      />
-
-                      <div className="flex-grow">
-
-                        <p className="font-semibold">
-                          Booking Deposit
-                        </p>
-
-                        <p className="text-sm text-[#7D7262]">
-                          Pay {selectedTreatment.depositPercentage}% initially
-                        </p>
-
-                      </div>
-
-                      <strong>
-                        {formatMoney(
-                          Math.round(
-                            selectedPrice *
-                            Number(selectedTreatment.depositPercentage)
-                          ) / 100
-                        )}
-                      </strong>
-
-                    </label>
-
-                  )}
-
-                </div>
-
-                {/* BOOKING SUMMARY */}
+                {/* Payment selection handled at checkout */}
+{/* BOOKING SUMMARY */}
 
                 <div className="bg-[#FFFCF7] rounded-xl p-5 space-y-3">
 

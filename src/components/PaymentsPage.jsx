@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState, useEffect, useCallback } from "react";
 import { useMyContext } from "../Context/MyContext";
+import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { IoClose } from "react-icons/io5";
 import { db } from "../firebase";
@@ -13,6 +14,7 @@ import {
 } from "firebase/firestore";
 
 const PaymentsComponent = () => {
+  const navigate = useNavigate();
   const {
     orders = [],
     currentUser,
@@ -549,7 +551,7 @@ const PaymentsComponent = () => {
   const docRefFromPath = (path) => {
     const p = String(path || "").trim();
     const parts = p.split("/").filter(Boolean);
-    if (parts.length < 2 || parts.length % 2 !== 0) return null;
+    if (!/^folange\/main\/users\/[^/]+\/orders\/[^/]+$/.test(p)) return null;
 
     try {
       return doc(db, ...parts);
@@ -563,10 +565,8 @@ const PaymentsComponent = () => {
     const orderId = String(order?.id || "").trim();
     const userId = String(order?.userId || "").trim();
 
-    return (
-      String(order?.orderPath || "").trim() ||
-      (userId && orderId ? `charex/main/users/${userId}/orders/${orderId}` : "")
-    );
+    if (!userId || !orderId || userId.includes("/") || orderId.includes("/")) return "";
+    return `folange/main/users/${userId}/orders/${orderId}`;
   };
 
   const fetchFreshOrderDoc = async (order) => {
@@ -1015,7 +1015,7 @@ const PaymentsComponent = () => {
       trackedState: trackedMeta.state || "",
       trackedInflow: trackedMeta.inflow || null,
       disappearedFromPaidList: !!trackedMeta.disappearedFromPaidList,
-      orderPath: trackedMeta.orderPath || getOrderPathFromOrder(order),
+      orderPath: getOrderPathFromOrder(order),
     };
   };
 
@@ -1250,9 +1250,7 @@ const PaymentsComponent = () => {
       const o = fresh || order || {};
 
       const effectiveOrderPath =
-        String(o?.orderPath || "").trim() ||
-        guessedPath ||
-        (o?.userId ? `charex/main/users/${o.userId}/orders/${orderId}` : "");
+        getOrderPathFromOrder(order);
 
       const orderDocRef = docRefFromPath(effectiveOrderPath);
       if (!orderDocRef) return toast.error("Order path invalid");
@@ -1531,9 +1529,9 @@ const PaymentsComponent = () => {
 
       const o = fresh || order || {};
       const effectiveOrderPath =
-        String(o?.orderPath || "").trim() ||
-        guessedPath ||
-        (o?.userId ? `charex/main/users/${o.userId}/orders/${orderId}` : "");
+        getOrderPathFromOrder(order);
+
+      if (!effectiveOrderPath) return toast.error("Invalid Folange order path");
 
       const bal = o?.balancePayment || {};
       const balEnabled = !!bal?.enabled;
@@ -1592,7 +1590,7 @@ const PaymentsComponent = () => {
           vNUBAN,
           vaNuban: vNUBAN,
           orderPath: effectiveOrderPath,
-          firestoreNamespace: "charex/main",
+          firestoreNamespace: "folange/main",
           startDate,
           endDate,
           markPaid,
@@ -1835,9 +1833,7 @@ const PaymentsComponent = () => {
       const { orderPath: guessedPath, fresh } = await fetchFreshOrderDoc(order);
       const o = fresh || order || {};
       const effectiveOrderPath =
-        String(o?.orderPath || "").trim() ||
-        guessedPath ||
-        (o?.userId ? `charex/main/users/${o.userId}/orders/${orderId}` : "");
+        getOrderPathFromOrder(order);
 
       const orderDocRef = docRefFromPath(effectiveOrderPath);
       if (!orderDocRef) return toast.error("Order path invalid");
@@ -1902,9 +1898,7 @@ const PaymentsComponent = () => {
       const { orderPath: guessedPath, fresh } = await fetchFreshOrderDoc(order);
       const o = fresh || order || {};
       const effectiveOrderPath =
-        String(o?.orderPath || "").trim() ||
-        guessedPath ||
-        (o?.userId ? `charex/main/users/${o.userId}/orders/${orderId}` : "");
+        getOrderPathFromOrder(order);
 
       const orderDocRef = docRefFromPath(effectiveOrderPath);
       if (!orderDocRef) return toast.error("Order path invalid");
@@ -2139,8 +2133,7 @@ const PaymentsComponent = () => {
           const userId = String(order?.userId || "").trim();
 
           const orderPath =
-            String(order?.orderPath || "").trim() ||
-            (userId && orderId ? `charex/main/users/${userId}/orders/${orderId}` : "");
+            getOrderPathFromOrder(order);
 
           const orderDocRef = docRefFromPath(orderPath);
           const fee = Number(getShipmentFee(order) || 0);
@@ -2539,8 +2532,8 @@ const PaymentsComponent = () => {
 
     const orderId = String(order?.id || "").trim();
     const orderPath =
-      String(order?.orderPath || "").trim() ||
-      (order?.userId && orderId ? `users/${order.userId}/orders/${orderId}` : "");
+      getOrderPathFromOrder(order);
+    if (!orderPath) return toast.error("Invalid Folange order path");
 
     closeEverything();
 
@@ -2555,7 +2548,7 @@ const PaymentsComponent = () => {
             paymentType: "shipment",
             orderId,
             orderPath,
-            firestoreNamespace: "charex/main",
+            firestoreNamespace: "folange/main",
             amount: fee,
             total: fee,
             totalAmount: fee,
@@ -2578,7 +2571,7 @@ const PaymentsComponent = () => {
   return (
     <div className="p-6 bg-white rounded-2xl shadow-lg w-full max-w-6xl mx-auto mb-24">
       <div className="flex items-center justify-between mb-4 gap-3 flex-wrap">
-        <h2 className="text-2xl font-bold text-gray-800">
+        <h2 className="text-2xl font-bold text-[#3F3528]">
           {showRepairQueue && isAdmin
             ? "Changed Payment Rows"
             : isAdmin
@@ -2614,8 +2607,8 @@ const PaymentsComponent = () => {
                 bulkToggleLoading || bulkEligibleOrders.length === 0
                   ? "bg-gray-400"
                   : bulkAllToggleState
-                  ? "bg-red-700 hover:bg-purple-900"
-                  : "bg-purple-700 hover:bg-purple-800"
+                  ? "bg-red-700 hover:bg-[#6F5012]"
+                  : "bg-[#8A6517] hover:bg-[#6F5012]"
               }`}
             >
               {bulkToggleLoading ? "Updating..." : bulkToggleLabel}
@@ -2624,7 +2617,7 @@ const PaymentsComponent = () => {
 
           <button
             onClick={handlePrintPayments}
-            className="bg-blue-600 text-white px-3 py-2 rounded text-sm"
+            className="bg-[#8A6517] text-white px-3 py-2 rounded text-sm"
           >
             🖨️ Print Payments
           </button>
@@ -2645,7 +2638,7 @@ const PaymentsComponent = () => {
       {!showRepairQueue ? (
         <div className="flex flex-col md:flex-row gap-4 mb-4 items-center">
         <div className="flex flex-col w-full md:w-auto">
-          <label htmlFor="paymentSearch" className="font-semibold text-gray-700">
+          <label htmlFor="paymentSearch" className="font-semibold text-[#3F3528]">
             Search Name / Order / Product:
           </label>
           <input
@@ -2659,7 +2652,7 @@ const PaymentsComponent = () => {
         </div>
 
         <div className="flex flex-col">
-          <label htmlFor="fromDate" className="font-semibold text-gray-700">
+          <label htmlFor="fromDate" className="font-semibold text-[#3F3528]">
             From:
           </label>
           <input
@@ -2672,7 +2665,7 @@ const PaymentsComponent = () => {
         </div>
 
         <div className="flex flex-col">
-          <label htmlFor="toDate" className="font-semibold text-gray-700">
+          <label htmlFor="toDate" className="font-semibold text-[#3F3528]">
             To:
           </label>
           <input
@@ -2698,16 +2691,16 @@ const PaymentsComponent = () => {
       ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-6 gap-3 mb-4">
-        <div className="border rounded-xl p-4 bg-gray-50">
-          <div className="text-sm text-gray-600">Order Payable (Expected)</div>
-          <div className="text-xl font-bold text-gray-900">
+        <div className="border rounded-xl p-4 bg-[#FFFCF7]">
+          <div className="text-sm text-[#7D7262]">Order Payable (Expected)</div>
+          <div className="text-xl font-bold text-[#3F3528]">
             ₦{Number(totalOrderPayable).toLocaleString()}
           </div>
         </div>
 
-        <div className="border rounded-xl p-4 bg-gray-50">
-          <div className="text-sm text-gray-600">Order Paid (Sum)</div>
-          <div className="text-xl font-bold text-gray-900">
+        <div className="border rounded-xl p-4 bg-[#FFFCF7]">
+          <div className="text-sm text-[#7D7262]">Order Paid (Sum)</div>
+          <div className="text-xl font-bold text-[#3F3528]">
             ₦{Number(totalOrderPayments).toLocaleString()}
           </div>
         </div>
@@ -2726,9 +2719,9 @@ const PaymentsComponent = () => {
           </div>
         </div>
 
-        <div className="border rounded-xl p-4 bg-blue-50 border-blue-200">
-          <div className="text-sm text-blue-700">{totalQtySoldLabel}</div>
-          <div className="text-xl font-bold text-blue-800">
+        <div className="border rounded-xl p-4 bg-[#FFFCF7] border-[#E7D8B8]">
+          <div className="text-sm text-[#8A6517]">{totalQtySoldLabel}</div>
+          <div className="text-xl font-bold text-[#6F5012]">
             {Number(totalQtySold).toLocaleString()}
           </div>
         </div>
@@ -2747,16 +2740,16 @@ const PaymentsComponent = () => {
 
       <div
         ref={printPaymentsRef}
-        className="table-container overflow-x-auto w-full border border-gray-200 rounded-xl p-2"
+        className="table-container overflow-x-auto w-full border border-[#E7D8B8] rounded-xl p-2"
       >
         {showRepairQueue && isAdmin ? (
           paymentRepairRows.length === 0 ? (
-            <p className="text-gray-600 italic text-center py-10">
+            <p className="text-[#7D7262] italic text-center py-10">
               No tracked paid-to-pending rows detected right now.
             </p>
           ) : (
             <div className="table-container overflow-x-auto w-full">
-              <table className="min-w-[1700px] w-full border border-gray-200 rounded-xl overflow-hidden">
+              <table className="min-w-[1700px] w-full border border-[#E7D8B8] rounded-xl overflow-hidden">
                 <thead className="bg-gradient-to-r from-amber-600 to-red-500 text-white">
                   <tr>
                     <th className="p-3 text-left">SN</th>
@@ -2787,7 +2780,7 @@ const PaymentsComponent = () => {
 
                         <td className="p-3">
                           <div className="font-bold text-amber-800">{issue.label}</div>
-                          <div className="text-xs text-gray-600 max-w-[280px]">
+                          <div className="text-xs text-[#7D7262] max-w-[280px]">
                             {issue.reason}
                           </div>
                           <span className="inline-block mt-1 px-2 py-1 rounded text-xs bg-red-100 text-red-700">
@@ -2795,13 +2788,13 @@ const PaymentsComponent = () => {
                           </span>
                         </td>
 
-                        <td className="p-3 font-semibold text-gray-800">
+                        <td className="p-3 font-semibold text-[#3F3528]">
                           {order.id?.slice(0, 10)}...
                         </td>
 
-                        <td className="p-3 text-gray-700">{row.customerName}</td>
+                        <td className="p-3 text-[#3F3528]">{row.customerName}</td>
 
-                        <td className="p-3 text-gray-700">
+                        <td className="p-3 text-[#3F3528]">
                           {order.cart?.map((i) => getItemDisplayName(i)).join(", ") || "—"}
                         </td>
 
@@ -2817,11 +2810,11 @@ const PaymentsComponent = () => {
 
                         <td className="p-3 font-mono">{maskNuban(issue.vaNuban)}</td>
 
-                        <td className="p-3 text-xs text-gray-700">
+                        <td className="p-3 text-xs text-[#3F3528]">
                           {issue.reference || "—"}
                         </td>
 
-                        <td className="p-3 text-gray-600">
+                        <td className="p-3 text-[#7D7262]">
                           <div className="leading-tight text-xs">
                             <div><b>Tracked:</b> {tracked.date} {tracked.time}</div>
                             <div><b>Detected:</b> {detected.date} {detected.time}</div>
@@ -2849,7 +2842,7 @@ const PaymentsComponent = () => {
                                   String(order?.tracking?.stage || order?.trackingStage || "").trim()
                                 );
                               }}
-                              className="px-3 py-2 rounded text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800"
+                              className="px-3 py-2 rounded text-xs font-semibold text-white bg-[#6F5012] hover:bg-[#3F3528]"
                             >
                               View
                             </button>
@@ -2857,7 +2850,7 @@ const PaymentsComponent = () => {
                             <button
                               type="button"
                               onClick={() => ignoreChangedPaymentRow(row)}
-                              className="px-3 py-2 rounded text-xs font-semibold text-gray-700 bg-gray-200 hover:bg-gray-300"
+                              className="px-3 py-2 rounded text-xs font-semibold text-[#3F3528] bg-gray-200 hover:bg-gray-300"
                             >
                               Hide Row
                             </button>
@@ -2869,7 +2862,7 @@ const PaymentsComponent = () => {
                 </tbody>
 
                 <tfoot>
-                  <tr className="bg-gray-100 font-bold text-gray-800">
+                  <tr className="bg-[#F3E9D7] font-bold text-[#3F3528]">
                     <td className="p-3 text-left">Totals</td>
                     <td className="p-3" colSpan={5}>
                       Changed Rows: {Number(changedRowsCount).toLocaleString()} · Changed Orders:{" "}
@@ -2886,13 +2879,13 @@ const PaymentsComponent = () => {
             </div>
           )
         ) : filteredOrders.length === 0 ? (
-          <p className="text-gray-600 italic text-center py-10">
+          <p className="text-[#7D7262] italic text-center py-10">
             No payments found for selected search/date filter.
           </p>
         ) : (
           <div className="table-container overflow-x-auto w-full">
-            <table className="min-w-[2150px] w-full border border-gray-200 rounded-xl overflow-hidden">
-              <thead className="bg-gradient-to-r from-purple-700 to-green-600 text-white">
+            <table className="min-w-[2150px] w-full border border-[#E7D8B8] rounded-xl overflow-hidden">
+              <thead className="bg-gradient-to-r from-[#8A6517] to-[#6F5012] text-white">
                 <tr>
                   <th className="p-3 text-left">SN</th>
                   <th className="p-3 text-left">Order ID</th>
@@ -2937,20 +2930,20 @@ const PaymentsComponent = () => {
                     (balInfo.outstanding || 0) > 0;
 
                   return (
-                    <tr key={o.id} className="hover:bg-gray-50">
+                    <tr key={o.id} className="hover:bg-[#FFFCF7]">
                       <td className="p-3">{index + 1}</td>
 
-                      <td className="p-3 font-semibold text-gray-800">
+                      <td className="p-3 font-semibold text-[#3F3528]">
                         {o.id?.slice(0, 8)}...
                       </td>
 
-                      <td className="p-3 text-gray-700">{customerName}</td>
+                      <td className="p-3 text-[#3F3528]">{customerName}</td>
 
-                      <td className="p-3 text-gray-700">
+                      <td className="p-3 text-[#3F3528]">
                         {o.cart?.map((i) => getItemDisplayName(i)).join(", ") || "—"}
                       </td>
 
-                      <td className="p-3 font-bold text-blue-700">
+                      <td className="p-3 font-bold text-[#8A6517]">
                         {Number(orderQtySold || 0).toLocaleString()}
                       </td>
 
@@ -3003,7 +2996,7 @@ const PaymentsComponent = () => {
                         </div>
                       </td>
 
-                      <td className="p-3 font-mono text-gray-700">{maskNuban(paidInto)}</td>
+                      <td className="p-3 font-mono text-[#3F3528]">{maskNuban(paidInto)}</td>
 
                       <td className="p-3">
                         <span
@@ -3012,7 +3005,7 @@ const PaymentsComponent = () => {
                               ? "bg-green-100 text-green-700"
                               : shipInfo.isPartial
                               ? "bg-orange-100 text-orange-700"
-                              : "bg-gray-100 text-gray-700"
+                              : "bg-[#F3E9D7] text-[#3F3528]"
                           }`}
                         >
                           {shipInfo.isPaid ? "Paid" : shipInfo.isPartial ? "Partial" : "Not Paid"}
@@ -3031,13 +3024,13 @@ const PaymentsComponent = () => {
                                 ? "bg-green-100 text-green-700"
                                 : balInfo.isPartial
                                 ? "bg-orange-100 text-orange-700"
-                                : "bg-gray-100 text-gray-700"
+                                : "bg-[#F3E9D7] text-[#3F3528]"
                             }`}
                           >
                             {balInfo.isPaid ? "Paid" : balInfo.isPartial ? "Partial" : "Pending"}
                           </span>
                         ) : (
-                          <span className="px-2 py-1 rounded text-xs bg-gray-50 text-gray-500">
+                          <span className="px-2 py-1 rounded text-xs bg-[#FFFCF7] text-[#7D7262]">
                             —
                           </span>
                         )}
@@ -3048,16 +3041,16 @@ const PaymentsComponent = () => {
                       </td>
 
                       <td className="p-3">
-                        <span className="px-2 py-1 rounded text-xs bg-gray-100 text-gray-800">
+                        <span className="px-2 py-1 rounded text-xs bg-[#F3E9D7] text-[#3F3528]">
                           {trackingStage}
                         </span>
                       </td>
 
-                      <td className="p-3 text-gray-600">
+                      <td className="p-3 text-[#7D7262]">
                         <div className="leading-tight">
                           <div>{date}</div>
                           {time ? (
-                            <div className="text-xs italic text-gray-500">{time}</div>
+                            <div className="text-xs italic text-[#7D7262]">{time}</div>
                           ) : null}
                         </div>
                       </td>
@@ -3070,7 +3063,7 @@ const PaymentsComponent = () => {
                               String(o?.tracking?.stage || o?.trackingStage || "").trim()
                             );
                           }}
-                          className="bg-purple-700 text-white px-3 py-2 rounded text-xs font-semibold"
+                          className="bg-[#8A6517] text-white px-3 py-2 rounded text-xs font-semibold"
                         >
                           View/Print
                         </button>
@@ -3081,10 +3074,10 @@ const PaymentsComponent = () => {
               </tbody>
 
               <tfoot>
-                <tr className="bg-gray-100 font-bold text-gray-800">
+                <tr className="bg-[#F3E9D7] font-bold text-[#3F3528]">
                   <td className="p-3 text-left">Totals</td>
                   <td className="p-3" colSpan={3}></td>
-                  <td className="p-3 text-left text-blue-700">
+                  <td className="p-3 text-left text-[#8A6517]">
                     {Number(totalQtySold).toLocaleString()}
                   </td>
                   <td className="p-3 text-left">₦{Number(totalOrderPayable).toLocaleString()}</td>
@@ -3112,7 +3105,7 @@ const PaymentsComponent = () => {
           <div className="min-h-screen w-full flex items-center justify-center p-4 overflow-y-auto">
             <div className="bg-white w-full max-w-md rounded-lg relative shadow-lg max-h-[85vh] flex flex-col">
               <div className="sticky top-0 bg-white z-10 border-b px-6 py-4 rounded-t-lg flex items-center justify-between">
-                <div className="font-bold text-gray-800">
+                <div className="font-bold text-[#3F3528]">
                   {isAdmin ? "Receipt + Admin Controls" : "Receipt"}
                 </div>
 
@@ -3150,9 +3143,8 @@ const PaymentsComponent = () => {
                   return (
                     <>
                       <div ref={printReceiptRef} style={{ textAlign: "center" }}>
-                        <h3>CHAREX</h3>
-                        <p>0703 338 9736</p>
-                        <p>44 Lumac Street, Satellite Town, Lagos</p>
+                        <h3>FOLANGE BEAUTY LOUNGE</h3>
+                        <p>www.folangebeautyspa.com</p>
 
                         <hr />
 
@@ -3350,20 +3342,20 @@ const PaymentsComponent = () => {
 
                       <button
                         onClick={handleThermalPrintReceipt}
-                        className="mt-4 bg-black text-white w-full py-2 rounded"
+                        className="mt-4 bg-[#8A6517] text-white w-full py-2 rounded"
                       >
                         🖨️ Print Receipt
                       </button>
 
                       <div className="mt-4 border-t pt-4">
-                        <h4 className="font-bold text-gray-800 mb-2">Shipment Fee</h4>
+                        <h4 className="font-bold text-[#3F3528] mb-2">Shipment Fee</h4>
 
                         <div className="text-sm">
                           <div className="flex items-center justify-between mb-2">
                             <span>
                               Fee: <b>₦{fee.toLocaleString()}</b>
                             </span>
-                            <span className="px-2 py-1 rounded text-xs bg-gray-100 text-gray-700">
+                            <span className="px-2 py-1 rounded text-xs bg-[#F3E9D7] text-[#3F3528]">
                               {ship.isPaid
                                 ? "paid"
                                 : canPay
@@ -3383,7 +3375,7 @@ const PaymentsComponent = () => {
                                 className={`w-full py-2 rounded text-white font-semibold ${
                                   !!trackById[`ship_${selectedOrder.id}`]
                                     ? "bg-gray-400"
-                                    : "bg-purple-700 hover:bg-purple-800"
+                                    : "bg-[#8A6517] hover:bg-[#6F5012]"
                                 }`}
                               >
                                 {!!trackById[`ship_${selectedOrder.id}`]
@@ -3401,15 +3393,15 @@ const PaymentsComponent = () => {
                                   bulkToggleLoading || bulkEligibleOrders.length === 0
                                     ? "bg-gray-400"
                                     : bulkAllToggleState
-                                    ? "bg-red-700 hover:bg-purple-900"
-                                    : "bg-purple-900 hover:bg-purple-950"
+                                    ? "bg-red-700 hover:bg-[#6F5012]"
+                                    : "bg-[#6F5012] hover:bg-[#3F3528]"
                                 }`}
                               >
                                 {bulkToggleLoading ? "Updating..." : bulkToggleLabel}
                               </button>
                             </>
                           ) : (
-                            <div className="text-xs text-gray-600">
+                            <div className="text-xs text-[#7D7262]">
                               {enabled || stageMakesReady
                                 ? "You can pay the shipment fee when it becomes payable."
                                 : "Shipment fee payment is not enabled yet."}
@@ -3431,7 +3423,7 @@ const PaymentsComponent = () => {
 
                       {isAdmin ? (
                         <div className="mt-4 border-t pt-4">
-                          <h4 className="font-bold text-gray-800 mb-2">Tracking / Stage</h4>
+                          <h4 className="font-bold text-[#3F3528] mb-2">Tracking / Stage</h4>
 
                           <div className="flex gap-2 items-center">
                             <select
@@ -3454,7 +3446,7 @@ const PaymentsComponent = () => {
                               className={`px-3 py-2 rounded text-white text-sm font-semibold ${
                                 !!trackById[selectedOrder.id]
                                   ? "bg-gray-400"
-                                  : "bg-blue-700 hover:bg-blue-800"
+                                  : "bg-[#6F5012] hover:bg-[#3F3528]"
                               }`}
                             >
                               {!!trackById[selectedOrder.id] ? "Saving..." : "Update"}
@@ -3481,7 +3473,7 @@ const PaymentsComponent = () => {
                       <button
                         type="button"
                         onClick={closeEverything}
-                        className="mt-3 w-full py-2 rounded bg-purple-700 text-white font-semibold"
+                        className="mt-3 w-full py-2 rounded bg-[#8A6517] text-white font-semibold"
                       >
                         Close
                       </button>
