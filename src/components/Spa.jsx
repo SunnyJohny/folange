@@ -140,7 +140,36 @@ export default function Spa({ onBookingRequest } = {}) {
 
   const [category, setCategory] = useState("All");
   const [search, setSearch] = useState("");
-  const [visibleCount, setVisibleCount] = useState(6);
+  const [cardsPerPage, setCardsPerPage] = useState(() =>
+    typeof window !== "undefined" &&
+    window.matchMedia("(max-width: 767px)").matches
+      ? 3
+      : 6
+  );
+
+  const [visiblePages, setVisiblePages] = useState(1);
+
+  const visibleCount = visiblePages * cardsPerPage;
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(max-width: 767px)");
+
+    const updateCardLimit = () => {
+      setCardsPerPage(mediaQuery.matches ? 3 : 6);
+    };
+
+    updateCardLimit();
+
+    if (mediaQuery.addEventListener) {
+      mediaQuery.addEventListener("change", updateCardLimit);
+      return () => {
+        mediaQuery.removeEventListener("change", updateCardLimit);
+      };
+    }
+
+    mediaQuery.addListener(updateCardLimit);
+    return () => mediaQuery.removeListener(updateCardLimit);
+  }, []);
 
   const [showForm, setShowForm] = useState(false);
   const [editingTreatment, setEditingTreatment] = useState(null);
@@ -257,7 +286,7 @@ export default function Spa({ onBookingRequest } = {}) {
   }, [treatments, category, search, isAdmin, loadedKey, cacheKey]);
 
   useEffect(() => {
-    setVisibleCount(6);
+    setVisiblePages(1);
   }, [category, search]);
 
   // ============================================================
@@ -1072,17 +1101,15 @@ export default function Spa({ onBookingRequest } = {}) {
         {/* LOAD MORE */}
 
         {!loading &&
-          visibleCount < filteredTreatments.length && (
+          filteredTreatments.length > cardsPerPage && (
             <div className="text-center mt-10">
 
               <button
                 type="button"
-                onClick={() =>
-                  setVisibleCount((previous) => previous + 6)
-                }
+                onClick={() => setVisiblePages((previous) => visibleCount >= filteredTreatments.length ? 1 : previous + 1)}
                 className="border border-[#8A6517] text-[#8A6517] rounded-xl px-8 py-3 hover:bg-[#8A6517] hover:text-white transition"
               >
-                Explore More
+                {visibleCount >= filteredTreatments.length ? "Show Less" : "Show More"}
               </button>
 
             </div>

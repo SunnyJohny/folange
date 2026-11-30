@@ -84,7 +84,36 @@ export default function CookingItems() {
   const shipmentUpdateBusy = useRef(false);
 
   const [tooltipVisible, setTooltipVisible] = useState({});
-  const [visibleCount, setVisibleCount] = useState(6);
+  const [cardsPerPage, setCardsPerPage] = useState(() =>
+    typeof window !== "undefined" &&
+    window.matchMedia("(max-width: 767px)").matches
+      ? 3
+      : 6
+  );
+
+  const [visiblePages, setVisiblePages] = useState(1);
+
+  const visibleCount = visiblePages * cardsPerPage;
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(max-width: 767px)");
+
+    const updateCardLimit = () => {
+      setCardsPerPage(mediaQuery.matches ? 3 : 6);
+    };
+
+    updateCardLimit();
+
+    if (mediaQuery.addEventListener) {
+      mediaQuery.addEventListener("change", updateCardLimit);
+      return () => {
+        mediaQuery.removeEventListener("change", updateCardLimit);
+      };
+    }
+
+    mediaQuery.addListener(updateCardLimit);
+    return () => mediaQuery.removeListener(updateCardLimit);
+  }, []);
 
   // ✅ Local wishlist for guests (NO Firestore writes)
   const [localWishlist, setLocalWishlist] = useState(() => {
@@ -2000,6 +2029,11 @@ if (!Number.isInteger(Number(quantity)) || Number(quantity) < 1 || item.availabl
 
   const visibleItems = useMemo(() => itemsToDisplay.slice(0, visibleCount), [itemsToDisplay, visibleCount]);
 
+  useEffect(() => {
+    setVisiblePages(1);
+  }, [statusFilter, filterCategory]);
+
+
   const openEditModal = (item) => {
     if (!isAdmin) return;
     setEditingCookingItem(item);
@@ -2301,14 +2335,14 @@ if (!Number.isInteger(Number(quantity)) || Number(quantity) < 1 || item.availabl
             })}
           </div>
 
-          {visibleCount < (baseCookingItems?.length || 0) && (
+          {(baseCookingItems?.length || 0) > cardsPerPage && (
             <div className="flex justify-center mt-6">
               <button
-                onClick={() => setVisibleCount((prev) => prev + 6)}
+                onClick={() => setVisiblePages((previous) => visibleCount >= (baseCookingItems?.length || 0) ? 1 : previous + 1)}
                 className="folange-gold-button px-6 py-2 rounded-md transition-colors"
                 type="button"
               >
-                Load More
+                {visibleCount >= (baseCookingItems?.length || 0) ? "Show Less" : "Show More"}
               </button>
             </div>
           )}
@@ -2399,14 +2433,14 @@ if (!Number.isInteger(Number(quantity)) || Number(quantity) < 1 || item.availabl
             })}
           </div>
 
-          {visibleCount < itemsToDisplay.length && (
+          {itemsToDisplay.length > cardsPerPage && (
             <div className="flex justify-center mt-6">
               <button
-                onClick={() => setVisibleCount((prev) => prev + 6)}
+                onClick={() => setVisiblePages((previous) => visibleCount >= itemsToDisplay.length ? 1 : previous + 1)}
                 className="folange-gold-button px-6 py-2 rounded-md transition-colors"
                 type="button"
               >
-                Load More
+                {visibleCount >= itemsToDisplay.length ? "Show Less" : "Show More"}
               </button>
             </div>
           )}
