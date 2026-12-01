@@ -4985,6 +4985,25 @@ const ProductCheckoutPage = () => {
                     : "Return to checkout"}
                 </button>
               )}
+              {paystackTransition.status === "error" && (
+                <div className="mt-3">
+                  <button
+                    type="button"
+                    onClick={handleCancelPendingPayment}
+                    disabled={cancelPendingLoading || vaLoading}
+                    className="w-full rounded-xl border border-red-300 bg-red-50 px-5 py-3 font-bold text-red-800 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {cancelPendingLoading
+                      ? "Checking Paystack payment..."
+                      : "Cancel Pending Payment / Refresh"}
+                  </button>
+                  <p className="mt-2 text-xs text-gray-500">
+                    The previous payment is checked securely before its checkout
+                    session can be cancelled. A completed or uncertain transfer
+                    cannot be cancelled from this screen.
+                  </p>
+                </div>
+              )}
             </div>
           </section>
         )}
