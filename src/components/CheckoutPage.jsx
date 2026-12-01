@@ -1,21 +1,4 @@
-﻿
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-import React, { useEffect, useMemo, useRef, useState } from "react";
+﻿import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   FaShoppingCart,
   FaTruck,
@@ -2496,13 +2479,45 @@ const ProductCheckoutPage = () => {
   };
 
   // ✅ Optional cancel pending payment session (keeps order history, clears resume state)
+  // Cancel the existing Paystack intent ON THE SERVER before clearing local state.
+  // A failed verification must leave the checkout intact, so payment isn't lost.
+  const [cancelPendingLoading, setCancelPendingLoading] = useState(false);
   const handleCancelPendingPayment = async () => {
+    if (cancelPendingLoading || payNowInFlightRef.current || vaLoading) return;
+    const confirmed = window.confirm(
+      "Cancel this pending payment? An already completed transfer will not be cancelled.",
+    );
+    if (!confirmed) return;
+
+    setCancelPendingLoading(true);
     try {
+      const signedInUser = getAuth(appFirestore.app).currentUser;
+      if (!signedInUser) throw new Error("Please sign in again.");
+      const token = await signedInUser.getIdToken();
       const orderIdToCancel = isBalanceMode
         ? balanceOrderId
         : isShipmentMode
           ? shipmentOrderId
           : pendingOrderId;
+
+      const response = await fetch(
+        "/.netlify/functions/folange-paystack-cancel-pending",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ orderId: orderIdToCancel || null }),
+        },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload?.success !== true) {
+        throw new Error(
+          payload?.message ||
+            "The payment is still active. Please contact support before starting another.",
+        );
+      }
 
       if (!isPaymentOnlyMode) {
         await clearPendingPaymentPersistence({
@@ -2510,27 +2525,25 @@ const ProductCheckoutPage = () => {
           keepOrderDoc: false,
         });
       }
-
+      persistPendingCheckoutCache(null);
       setVirtualAccount(null);
       setVaExpireAt(null);
       setShowVAModal(false);
-
+      setPaystackTransition(null);
+      setActivePaymentProvider("");
+      setPaymentReference(null);
+      setPendingRestored(false);
       if (!isPaymentOnlyMode) {
         setPendingOrderId(null);
-        setPendingRestored(false);
+        currentCheckoutOrderIdRef.current = "";
         setCurrentStep(shippingAddress ? "review" : "shipping");
-        openPaymentFailureModal({
-          amount: payableAmount,
-          mode: getPaymentModeForCurrentPage(),
-          orderId: orderIdToCancel,
-          message: "Payment session was cancelled before confirmation.",
-        });
-      } else {
-        toast.info("Payment session closed.");
       }
-    } catch (e) {
-      console.error("Cancel pending payment failed:", e);
-      toast.error("Unable to cancel pending payment session");
+      toast.success("Pending payment cancelled. You may start a new payment.");
+    } catch (error) {
+      console.error("Cancel pending payment failed:", error);
+      toast.error(error?.message || "Unable to cancel pending payment safely.");
+    } finally {
+      setCancelPendingLoading(false);
     }
   };
 
@@ -5576,7 +5589,14 @@ function BookingCheckoutMode({ mode }) {
   // Webhook is primary. Recover missed events on entry, then at most four
   // further attempts per open checkout; server throttles across tabs.
   useEffect(() => {
-    if (!uid || !activeBookingId || savedBooking?.userId !== uid || !transferPending || !activeTransfer?.reference) return undefined;
+    if (
+      !uid ||
+      !activeBookingId ||
+      savedBooking?.userId !== uid ||
+      !transferPending ||
+      !activeTransfer?.reference
+    )
+      return undefined;
     let disposed = false;
     let timer;
     let attempts = 0;
@@ -5588,26 +5608,58 @@ function BookingCheckoutMode({ mode }) {
         if (!auth || auth.uid !== uid) return;
         const token = await auth.getIdToken();
         if (disposed) return;
-        const response = await fetch("/.netlify/functions/paystack-create-dva", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ action: "reconcile-booking", bookingId: activeBookingId }),
-        });
+        const response = await fetch(
+          "/.netlify/functions/paystack-create-dva",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              action: "reconcile-booking",
+              bookingId: activeBookingId,
+            }),
+          },
+        );
         const result = await response.json();
-        if (!disposed && response.ok && ["paid", "review_required"].includes(result.status)) {
-          const snap = await getDoc(doc(db, ...folangeUserPath(uid), "bookings", activeBookingId));
-          if (!disposed && snap.exists() && snap.data()?.userId === uid && getAuth(appFirestore.app).currentUser?.uid === uid) {
+        if (
+          !disposed &&
+          response.ok &&
+          ["paid", "review_required"].includes(result.status)
+        ) {
+          const snap = await getDoc(
+            doc(db, ...folangeUserPath(uid), "bookings", activeBookingId),
+          );
+          if (
+            !disposed &&
+            snap.exists() &&
+            snap.data()?.userId === uid &&
+            getAuth(appFirestore.app).currentUser?.uid === uid
+          ) {
             setSavedBooking({ ...snap.data(), bookingId: snap.id });
-            if (snap.data()?.bookingTransfer?.status === "paid") setSaveError("");
+            if (snap.data()?.bookingTransfer?.status === "paid")
+              setSaveError("");
             return;
           }
         }
-      } catch (e) { console.warn("Booking recovery check failed:", e?.message); }
+      } catch (e) {
+        console.warn("Booking recovery check failed:", e?.message);
+      }
       if (!disposed && attempts < 5) timer = setTimeout(recover, 35000);
     };
     void recover();
-    return () => { disposed = true; clearTimeout(timer); };
-  }, [uid, activeBookingId, savedBooking?.userId, transferPending, activeTransfer?.reference]);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+    };
+  }, [
+    uid,
+    activeBookingId,
+    savedBooking?.userId,
+    transferPending,
+    activeTransfer?.reference,
+  ]);
 
   useEffect(() => {
     if (
@@ -6678,7 +6730,3 @@ function CheckoutPage() {
 }
 
 export default CheckoutPage;
-
-
-
-
