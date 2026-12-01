@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+﻿import { useEffect, useState, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { AiFillEyeInvisible, AiFillEye } from "react-icons/ai";
 import { FaGoogle, FaFacebook } from "react-icons/fa";
@@ -1278,7 +1278,7 @@ const Navbar = () => {
             role="dialog"
             aria-modal="true"
             aria-label="Folange navigation"
-            className="relative flex h-full w-[85%] max-w-sm flex-col overflow-y-auto border-r border-[#E7D8B8] bg-[#FFFCF7] text-[#3F3528] shadow-2xl"
+            className="relative flex h-[100dvh] w-[85%] max-w-sm flex-col overflow-y-auto overscroll-contain border-r border-[#E7D8B8] bg-[#FFFCF7] pb-[calc(env(safe-area-inset-bottom)+80px)] text-[#3F3528] shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-[#EADFCB] p-5">
               <a
@@ -1366,6 +1366,45 @@ const Navbar = () => {
                         </ul>
                       )}
                     </li>
+                  ) : path === "profile" ? (
+                    <li key="mobile-account" className="mt-1 space-y-1">
+                      <a
+                        href="/#profile"
+                        onClick={(event) => handleScrollAdjust(event, "profile")}
+                        className="folange-nav-link block rounded-lg bg-[#F3E9D7] px-3 py-3 text-sm font-semibold uppercase tracking-wider text-[#8A6517] transition hover:bg-[#E9D8B6]"
+                      >
+                        {currentUser ? "My Account / Dashboard" : "Sign In / Register"}
+                      </a>
+
+                      {currentUser && userIsAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowInbox(true);
+                            setIsMenuOpen(false);
+                          }}
+                          className="folange-action flex w-full items-center gap-3 rounded-lg px-5 py-3 text-left text-sm text-[#8A6517] transition hover:bg-[#F3E9D7]"
+                        >
+                          <FaEnvelope />
+                          <span>Inbox</span>
+                          {noteCount > 0 && (
+                            <span className="ml-auto rounded-full bg-[#D4AF37] px-2 py-0.5 text-xs font-bold text-[#3F3528]">
+                              {noteCount}
+                            </span>
+                          )}
+                        </button>
+                      )}
+
+                      {currentUser && (
+                        <button
+                          type="button"
+                          onClick={handleLogout}
+                          className="folange-action block w-full rounded-lg border border-[#E5D6B5] px-5 py-3 text-left text-sm font-medium text-[#8A6517] transition hover:bg-[#F3E9D7]"
+                        >
+                          Logout
+                        </button>
+                      )}
+                    </li>
                   ) : (
                     <li key={`${link}-${path}`}>
                       <a
@@ -1373,9 +1412,7 @@ const Navbar = () => {
                         onClick={(event) => handleScrollAdjust(event, path)}
                         className="folange-nav-link block rounded-lg px-3 py-3 text-sm font-medium uppercase tracking-wider text-[#534735] transition hover:bg-[#F3E9D7] hover:text-[#8A6517]"
                       >
-                        {path === "profile" && currentUser
-                          ? "My Account"
-                          : link}
+                        {link}
                       </a>
                     </li>
                   ),
@@ -1383,32 +1420,7 @@ const Navbar = () => {
               </ul>
             </nav>
 
-            <div className="mx-5 mt-auto space-y-3 border-t border-[#EADFCB] py-5">
-              {currentUser && userIsAdmin && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowInbox(true);
-                    setIsMenuOpen(false);
-                  }}
-                  className="folange-action flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-[#8A6517] hover:bg-[#F3E9D7]"
-                >
-                  <FaEnvelope />
-                  <span>Inbox</span>
-                  <span className="ml-auto rounded-full bg-[#D4AF37] px-2 py-0.5 text-xs font-bold text-[#3F3528]">
-                    {noteCount}
-                  </span>
-                </button>
-              )}
-              {currentUser && (
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="folange-action w-full rounded-lg border border-[#E5D6B5] px-3 py-2 text-left text-sm text-[#8A6517] hover:bg-[#F3E9D7]"
-                >
-                  Logout
-                </button>
-              )}
+            <div className="mx-5 mt-3 border-t border-[#EADFCB] py-4">
               <p className="text-center text-[10px] uppercase tracking-wider text-[#7D7262]">
                 Beauty · Wellness · Spa · Education
               </p>
