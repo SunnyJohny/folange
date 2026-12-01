@@ -249,17 +249,17 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
     <>
       {/* Shipping Address Modal */}
       <div className="fixed inset-0 bg-black/50 flex justify-center items-center z-50 px-4">
-        <div className="bg-white p-6 sm:p-8 rounded-2xl w-full max-w-md sm:max-w-lg md:max-w-2xl shadow-lg relative overflow-y-auto max-h-[90vh]">
+        <div className="bg-[#FFFCF7] text-[#3F3528] p-6 sm:p-8 rounded-2xl w-full max-w-md sm:max-w-lg md:max-w-2xl shadow-lg relative overflow-y-auto max-h-[90vh]">
           <button
             onClick={handleClose}
-            className="absolute top-4 right-4 text-gray-500 hover:text-[#9333ea] text-2xl font-bold"
+            className="absolute top-4 right-4 text-[#7D7262] hover:text-[#8A6517] text-2xl font-bold"
             type="button"
             aria-label="Close shipping address"
           >
             {"\u00D7"}
           </button>
 
-          <h2 className="text-2xl sm:text-3xl font-semibold mb-2 text-center text-gray-800">
+          <h2 className="text-2xl sm:text-3xl font-semibold mb-2 text-center text-[#3F3528]">
             Shipping Address
           </h2>
 
@@ -273,7 +273,7 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
               value={formData.title}
               onChange={handleChange}
               required
-              className="border p-3 rounded-lg outline-none focus:ring-2 focus:ring-[#9333ea] focus:border-[#9333ea] transition"
+              className="border border-[#E7D8B8] bg-white p-3 rounded-lg outline-none focus:ring-2 focus:ring-[#D4AF37] focus:border-[#D4AF37] transition"
             />
 
             <input
@@ -282,7 +282,7 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
               value={formData.firstName}
               onChange={handleChange}
               required
-              className="border p-3 rounded-lg outline-none focus:ring-2 focus:ring-[#9333ea] focus:border-[#9333ea] transition"
+              className="border border-[#E7D8B8] bg-white p-3 rounded-lg outline-none focus:ring-2 focus:ring-[#D4AF37] focus:border-[#D4AF37] transition"
             />
 
             <input
@@ -291,7 +291,7 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
               value={formData.lastName}
               onChange={handleChange}
               required
-              className="border p-3 rounded-lg outline-none focus:ring-2 focus:ring-[#9333ea] focus:border-[#9333ea] transition"
+              className="border border-[#E7D8B8] bg-white p-3 rounded-lg outline-none focus:ring-2 focus:ring-[#D4AF37] focus:border-[#D4AF37] transition"
             />
 
             <input
@@ -306,7 +306,7 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
               pattern="0[0-9]{10}"
               title="Enter 11 digits starting with 0 (08030611606)"
               required
-              className="border p-3 rounded-lg outline-none focus:ring-2 focus:ring-[#9333ea] focus:border-[#9333ea] transition"
+              className="border border-[#E7D8B8] bg-white p-3 rounded-lg outline-none focus:ring-2 focus:ring-[#D4AF37] focus:border-[#D4AF37] transition"
             />
 
             <input
@@ -316,7 +316,7 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
               value={formData.email}
               onChange={handleChange}
               required
-              className="border p-3 rounded-lg sm:col-span-2 outline-none focus:ring-2 focus:ring-[#9333ea] focus:border-[#9333ea] transition"
+              className="border border-[#E7D8B8] bg-white p-3 rounded-lg sm:col-span-2 outline-none focus:ring-2 focus:ring-[#D4AF37] focus:border-[#D4AF37] transition"
             />
 
             {/* ✅ FULL ADDRESS (replaces City + State) */}
@@ -327,13 +327,13 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
               onChange={handleChange}
               required
               rows={3}
-              className="border p-3 rounded-lg sm:col-span-2 outline-none focus:ring-2 focus:ring-[#9333ea] focus:border-[#9333ea] transition"
+              className="border border-[#E7D8B8] bg-white p-3 rounded-lg sm:col-span-2 outline-none focus:ring-2 focus:ring-[#D4AF37] focus:border-[#D4AF37] transition"
             />
 
             {authReady && !currentUser && (
-              <div className="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3">
-                <h3 className="font-semibold text-gray-800">Create your account password</h3>
-                <p className="text-sm text-gray-600">
+              <div className="sm:col-span-2 rounded-xl border border-[#E7D8B8] bg-[#F3E9D7] p-4 space-y-3">
+                <h3 className="font-semibold text-[#3F3528]">Create your account password</h3>
+                <p className="text-sm text-[#756653]">
                   Choose a password you can remember. You'll use it to sign in and view your orders.
                 </p>
                 <div>
@@ -349,13 +349,13 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
                       autoComplete="new-password"
                       minLength={8}
                       required
-                      className="min-w-0 flex-1 border p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#9333ea]"
+                      className="min-w-0 flex-1 border border-[#E7D8B8] bg-white p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? "Hide password" : "Show password"}
-                      className="border px-3 rounded-lg text-sm text-[#7e22ce]"
+                      className="border border-[#E7D8B8] px-3 rounded-lg text-sm text-[#8A6517]"
                     >
                       {showPassword ? "Hide" : "Show"}
                     </button>
@@ -373,7 +373,7 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
                     autoComplete="new-password"
                     minLength={8}
                     required
-                    className="w-full border p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#9333ea]"
+                    className="w-full border border-[#E7D8B8] bg-white p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
                   />
                   {confirmPassword && accountPassword !== confirmPassword && (
                     <p role="alert" className="text-red-600 text-sm mt-1">Passwords do not match.</p>
@@ -385,7 +385,7 @@ const ShippingAddress = ({ user, onClose, onSuccess }) => {
             <div className="sm:col-span-2 mt-6">
               <button
                 type="submit"
-                className="w-full bg-[#7e22ce] hover:bg-[#6b21a8] text-white py-3 rounded-lg font-semibold transition"
+                className="w-full bg-[#8A6517] hover:bg-[#6F5012] text-white py-3 rounded-lg font-semibold transition"
                 disabled={saving || loadingProfile || !authReady}
               >
                 {saving ? "Saving..." : "Save Shipping Address"}

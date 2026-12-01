@@ -1,13 +1,13 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMyContext } from "../Context/MyContext";
 import { FaTrash, FaMinus, FaPlus, FaHeart, FaTimes } from "react-icons/fa";
 import { toast } from "react-toastify";
-import { addDoc, collection, serverTimestamp } from "firebase/firestore";
-import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
-import { db, storage } from "../firebase";
+
+
+
 import "react-toastify/dist/ReactToastify.css";
-import ShippingAddress from "./ShippingAddress";
+
 
 /**
  * ✅ Stock control in cart:
@@ -169,11 +169,11 @@ const CartItem = ({
   const isWished = wishlist?.some((item) => item.id === id);
 
   return (
-    <div className="flex items-start gap-3 border-b pb-4 mb-4">
+    <div className="flex items-start gap-3 border-b border-[#E7D8B8] pb-4 mb-4">
       <img
         src={image || "/placeholder.png"}
         alt={name}
-        className="w-16 h-16 rounded object-cover border"
+        className="w-16 h-16 rounded object-cover border border-[#E7D8B8]"
       />
 
       <div className="flex-1">
@@ -193,16 +193,16 @@ const CartItem = ({
             )}
 
             {variantLabel && (
-              <p className="text-xs text-gray-500 mt-[2px]">{variantLabel}</p>
+              <p className="text-xs text-[#7D7262] mt-[2px]">{variantLabel}</p>
             )}
 
-            <p className="text-sm font-medium text-gray-800 mt-[2px]">
+            <p className="text-sm font-medium text-[#3F3528] mt-[2px]">
               ₦{price.toLocaleString()}
             </p>
 
             {/* Optional: show max stock for available items */}
             {!isPreOrder && (
-              <p className="text-[11px] text-gray-500 mt-1">
+              <p className="text-[11px] text-[#7D7262] mt-1">
                 Max available: <span className="font-semibold">{maxStock}</span>
               </p>
             )}
@@ -211,21 +211,21 @@ const CartItem = ({
           <div className="flex gap-3">
             <FaHeart
               className={`cursor-pointer text-lg ${
-                isWished ? "text-purple-600" : "text-gray-400"
+                isWished ? "text-[#8A6517]" : "text-[#C6B89B]"
               }`}
               onClick={() => toggleWishlist({ id, name, price, image })}
             />
             <FaTrash
               onClick={() => removeFromCart(id, selectedColor, selectedSize)}
-              className="text-gray-500 hover:text-purple-700 cursor-pointer text-lg"
+              className="text-[#7D7262] hover:text-[#6F5012] cursor-pointer text-lg"
             />
           </div>
         </div>
 
-        <div className="flex items-center border rounded mt-3 w-fit">
+        <div className="flex items-center border border-[#E7D8B8] rounded mt-3 w-fit">
           <button
             onClick={() => decreaseQuantity(id, selectedColor, selectedSize)}
-            className="px-2 text-gray-600 hover:text-purple-600"
+            className="px-2 text-[#756653] hover:text-[#8A6517]"
           >
             <FaMinus />
           </button>
@@ -260,7 +260,7 @@ const CartItem = ({
 
               increaseQuantity(id);
             }}
-            className="px-2 text-gray-600 hover:text-green-500"
+            className="px-2 text-[#756653] hover:text-[#8A6517]"
           >
             <FaPlus />
           </button>
@@ -282,126 +282,31 @@ const Cart = () => {
     toggleCart,
     isCartOpen,
     clearCart,
-    currentUser,
-    setShowSignInModal,
   } = useMyContext();
-
-  const [showShippingModal, setShowShippingModal] = useState(false);
-  const [orderModal, setOrderModal] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState("");
-  const [receipt, setReceipt] = useState(null);
-  const [uploading, setUploading] = useState(false);
 
   const overallTotal = cart.reduce(
     (acc, item) => acc + item.price * item.quantity,
     0
   );
 
-  // ✅ Upload receipt handler and create order
-  const handleUploadReceipt = async () => {
-    if (!receipt) {
-      toast.error("Please select a receipt file.");
-      return;
-    }
-
-    if (!currentUser) {
-      toast.error("Please sign in first.");
-      setShowSignInModal(true);
-      return;
-    }
-
-    setUploading(true);
-    try {
-      // Upload receipt to Firebase Storage
-      const filePath = `receipts/${Date.now()}_${receipt.name}`;
-      const storageRef = ref(storage, filePath);
-      await uploadBytesResumable(storageRef, receipt);
-      const receiptUrl = await getDownloadURL(storageRef);
-
-      // Generate unique order ID
-      const orderId = `ORD-${Date.now()}`;
-
-      // Create order object
-      const orderData = {
-        orderId,
-        userId: currentUser.uid,
-        userEmail: currentUser.email,
-        userName: currentUser.displayName || "Unknown User",
-
-        // ✅ FIX: do NOT store null variant fields in Firestore
-        items: cart.map((item) => ({
-          id: item.id,
-          parentId: item.parentId || item.id, // optional but useful
-          name: item.name,
-          price: item.price,
-          quantity: item.quantity,
-          image: item.image || "",
-          category: item.category || "",
-          type: item.type || "available",
-
-          ...(item.selectedColor ? { selectedColor: item.selectedColor } : {}),
-          ...(item.selectedSize ? { selectedSize: item.selectedSize } : {}),
-
-          // optional: if you store these in cart items
-          ...(item.variants ? { variants: item.variants } : {}),
-          ...(item.variantText ? { variantText: item.variantText } : {}),
-        })),
-
-        totalAmount: overallTotal,
-        shipmentFee: cart[0]?.shipmentFee || 0,
-        grandTotal:
-          overallTotal +
-          cart.reduce(
-            (sum, item) =>
-              sum + (item.shipmentFee || 0) * (item.quantity || 1),
-            0
-          ),
-
-        paymentMethod,
-        receiptUrl,
-        orderStatus: "Pending Confirmation",
-        orderType: cart.some((i) => i.type === "preorder")
-          ? "preorder"
-          : "available",
-        address: currentUser.address || "Not Provided",
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-
-      // Save order to Firestore
-      await addDoc(collection(db, "orders"), orderData);
-
-      toast.success("Order created successfully!");
-      clearCart();
-      toggleCart();
-      setOrderModal(false);
-      setReceipt(null);
-    } catch (err) {
-      console.error(err);
-      toast.error("Error submitting order.");
-    } finally {
-      setUploading(false);
-    }
-  };
-
   if (!isCartOpen) return null;
 
   return (
     <div
-      className={`fixed top-0 right-0 w-full sm:w-[400px] h-full bg-white shadow-2xl z-50 flex flex-col transform transition-transform duration-300 ${
+      className={`fixed top-0 right-0 w-full sm:w-[400px] h-full bg-[#FFFCF7] text-[#3F3528] shadow-2xl z-50 flex flex-col transform transition-transform duration-300 ${
         isCartOpen ? "translate-x-0" : "translate-x-full"
       }`}
     >
       {/* Header */}
-      <div className="flex justify-between items-center px-4 py-3 border-b shadow-sm">
+      <div className="flex justify-between items-center px-4 py-3 border-b border-[#E7D8B8] bg-[#FFFCF7] shadow-sm">
         <h2 className="text-xl font-bold">
           My Cart{" "}
-          <span className="text-gray-500 text-sm font-normal ml-1">
+          <span className="text-[#7D7262] text-sm font-normal ml-1">
             Cart Page
           </span>
         </h2>
         <button onClick={toggleCart}>
-          <FaTimes className="text-2xl text-gray-600 hover:text-purple-600" />
+          <FaTimes className="text-2xl text-[#756653] hover:text-[#8A6517]" />
         </button>
       </div>
 
@@ -414,13 +319,13 @@ const Cart = () => {
             ))}
 
             {/* Totals */}
-            <div className="mt-6 border-t pt-4">
+            <div className="mt-6 border-t border-[#E7D8B8] pt-4">
               <p className="text-base font-semibold flex justify-between">
                 <span>Subtotal:</span>
                 <span>₦{overallTotal.toLocaleString()}</span>
               </p>
 
-              <p className="text-base font-semibold flex justify-between mt-2 text-gray-700">
+              <p className="text-base font-semibold flex justify-between mt-2 text-[#493723]">
                 <span>Shipment Fee:</span>
                 <span>
                   ₦
@@ -445,7 +350,7 @@ const Cart = () => {
 
             {/* Checkout & Clear Cart Buttons */}
             {cart.length > 0 && (
-              <div className="p-4 border-t bg-white shadow-inner flex gap-3">
+              <div className="p-4 border-t border-[#E7D8B8] bg-[#FFFCF7] shadow-inner flex gap-3">
                 <button
                   onClick={() => {
                     if (
@@ -455,7 +360,7 @@ const Cart = () => {
                       toast.info("🧹 Cart cleared successfully!");
                     }
                   }}
-                  className="flex-1 border border-purple-600 text-purple-600 font-semibold py-3 rounded-lg hover:bg-purple-50 transition"
+                  className="flex-1 border border-[#8A6517] text-[#8A6517] font-semibold py-3 rounded-lg hover:bg-[#F3E9D7] transition"
                 >
                   Clear Cart
                 </button>
@@ -465,7 +370,7 @@ const Cart = () => {
                     toggleCart();
                     navigate("/checkout");
                   }}
-                  className="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-semibold py-3 rounded-lg transition"
+                  className="flex-1 bg-[#8A6517] hover:bg-[#6F5012] text-white font-semibold py-3 rounded-lg transition"
                 >
                   Proceed to Checkout
                 </button>
@@ -473,92 +378,11 @@ const Cart = () => {
             )}
           </>
         ) : (
-          <p className="text-center text-gray-500 mt-6">Your cart is empty.</p>
+          <p className="text-center text-[#7D7262] mt-6">Your cart is empty.</p>
         )}
       </div>
 
-      {/* Order Modal */}
-      {orderModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60]">
-          <div className="bg-white p-6 rounded shadow-lg w-full max-w-md mx-3">
-            <h3 className="text-xl font-bold mb-4">Place Order</h3>
 
-            <div className="mb-3">
-              <p className="mb-2 font-medium">Select payment method:</p>
-              <div className="flex gap-4">
-                <label>
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    value="bank"
-                    checked={paymentMethod === "bank"}
-                    onChange={() => setPaymentMethod("bank")}
-                  />
-                  <span className="ml-2">Bank Transfer</span>
-                </label>
-                <label>
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    value="paystack"
-                    checked={paymentMethod === "paystack"}
-                    onChange={() => setPaymentMethod("paystack")}
-                  />
-                  <span className="ml-2">Paystack</span>
-                </label>
-              </div>
-            </div>
-
-            {(paymentMethod === "bank" || paymentMethod === "paystack") && (
-              <div className="mb-4">
-                <label className="block mb-2 font-semibold">
-                  Upload Payment Receipt:
-                </label>
-                <input
-                  type="file"
-                  accept="image/*,application/pdf"
-                  onChange={(e) => setReceipt(e.target.files[0])}
-                  className="w-full border p-2 rounded"
-                  disabled={uploading}
-                />
-              </div>
-            )}
-
-            <div className="flex justify-end gap-3">
-              <button
-                onClick={() => setOrderModal(false)}
-                className="bg-gray-300 px-4 py-2 rounded hover:bg-gray-400"
-                disabled={uploading}
-              >
-                Cancel
-              </button>
-              {(paymentMethod === "bank" || paymentMethod === "paystack") && (
-                <button
-                  onClick={handleUploadReceipt}
-                  className={`bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 ${
-                    uploading ? "opacity-50 cursor-not-allowed" : ""
-                  }`}
-                  disabled={uploading || !receipt}
-                >
-                  {uploading ? "Uploading..." : "Upload & Complete"}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Shipping Address Modal */}
-      {showShippingModal && (
-        <ShippingAddress
-          user={currentUser}
-          onClose={() => setShowShippingModal(false)}
-          onSuccess={() => {
-            setShowShippingModal(false);
-            setOrderModal(true);
-          }}
-        />
-      )}
     </div>
   );
 };
