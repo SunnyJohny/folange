@@ -118,12 +118,12 @@ const Footer = () => {
           </div>
 
           {/* Social and Contact */}
-          <div className="text-center lg:text-right">
+          <div className="w-full lg:w-auto text-left lg:text-right">
             <h2 className="text-xl font-bold mb-5 font-serif text-[#493723]">
               Connect With Us
             </h2>
 
-            <div className="flex justify-center lg:justify-end gap-6 text-2xl text-[#8A6517]">
+            <div className="flex justify-start lg:justify-end gap-6 text-2xl text-[#8A6517]">
               {socialMediaLinks.map((social) => (
                 <a
                   key={social.name}
@@ -139,7 +139,7 @@ const Footer = () => {
               ))}
             </div>
 
-            <div className="mt-6 text-sm text-[#756653] space-y-3">
+            <div className="mt-6 text-sm text-[#756653] space-y-4 text-left lg:text-right">
               {/* Phone Number */}
               <p>
                 <a
@@ -177,7 +177,7 @@ const Footer = () => {
               </p>
 
               {/* Business Address */}
-              <p className="leading-6">
+              <p className="leading-6 text-left lg:text-right">
                 <FaMapMarkerAlt className="inline-block mr-2" />
                 Festrut Estate, Katampe Road,
                 <br />
